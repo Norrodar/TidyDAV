@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A calendar goes from creation to a working ICS link and back to deletion.
@@ -120,10 +121,14 @@ func TestCalendarLinkRotation(t *testing.T) {
 
 // Every rule type must still change the served calendar the way it claims to.
 func TestRulePipelineEndToEnd(t *testing.T) {
+	// Relative to today: the expire rule compares against the real clock, so a
+	// fixed date would make this test fail once it is 90 days old.
+	soon := time.Now().UTC().AddDate(0, 0, 7).Format("20060102") + "T000000Z"
+	later := time.Now().UTC().AddDate(0, 0, 8).Format("20060102") + "T000000Z"
 	up := newUpstream(t, calendar(
-		vevent("dup1@up", "Braune Tonne, Bioabfall", "20260615T000000Z"),
-		vevent("dup2@up", "Braune Tonne, Bioabfall", "20260615T000000Z"),
-		vevent("keep@up", "Schwarze Hausmülltonne", "20260616T000000Z", "LOCATION:Karlstr. 50"),
+		vevent("dup1@up", "Braune Tonne, Bioabfall", soon),
+		vevent("dup2@up", "Braune Tonne, Bioabfall", soon),
+		vevent("keep@up", "Schwarze Hausmülltonne", later, "LOCATION:Karlstr. 50"),
 		vevent("old@up", "Ancient", "20200101T090000Z"),
 		vevent("series@up", "Weekly Standup", "20200106T090000Z", "RRULE:FREQ=WEEKLY"),
 	))
