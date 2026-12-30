@@ -172,3 +172,50 @@ func TestSyncOneWayAdoptsExistingCopyByUID(t *testing.T) {
 		t.Errorf("foreign item changed: %q", got)
 	}
 }
+
+// lateEditColl lets a user edit an item right after the run has listed it.
+type lateEditColl struct {
+	*fakeColl
+	href, edit string
+}
+
+func (c *lateEditColl) List(ctx context.Context) ([]ItemMeta, error) {
+	list, err := c.fakeColl.List(ctx)
+	if c.edit != "" {
+		c.set(c.href, "user-edit", c.edit)
+		c.edit = ""
+	}
+	return list, err
+}
+
+// An edit made while a run is under way must neither be overwritten nor deleted.
+func TestBidiDoesNotClobberAnEditMadeDuringTheRun(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name   string
+		change func(a *fakeColl)
+	}{
+		{"update", func(a *fakeColl) { a.set("/a1", "ea2", body("U1", 5, "fromA")) }},
+		{"delete", func(a *fakeColl) { delete(a.items, "/a1") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, base, st := synced(t)
+			href := st.Items["U1"].DstHref
+			b := &lateEditColl{fakeColl: base, href: href, edit: body("U1", 9, "user")}
+			tc.change(a)
+
+			if res, err := Sync(ctx, a, b, st, biOpts(NewestWins)); err != nil || res != (Result{}) {
+				t.Fatalf("run during the edit = %+v, %v, want nothing written", res, err)
+			}
+			if got := string(b.items[href].Data); got != body("U1", 9, "user") {
+				t.Fatalf("B = %q, the user's edit is lost", got)
+			}
+			if _, err := Sync(ctx, a, b, st, biOpts(NewestWins)); err != nil {
+				t.Fatalf("next run: %v", err)
+			}
+			if got := string(a.only(t).Data); got != body("U1", 9, "user") {
+				t.Errorf("A = %q, want the newer edit from B", got)
+			}
+		})
+	}
+}

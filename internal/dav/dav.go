@@ -31,10 +31,17 @@ type Collection interface {
 	List(ctx context.Context) ([]ItemMeta, error)
 	Get(ctx context.Context, href string) (Item, error)
 	// Put creates or replaces an item and returns the stored item (its
-	// server-canonical Href and new ETag).
+	// server-canonical Href and new ETag). With item.ETag set the write is
+	// conditional: it fails with ErrPreconditionFailed when the server holds
+	// another version by now.
 	Put(ctx context.Context, item Item) (Item, error)
-	Delete(ctx context.Context, href string) error
+	// Delete removes an item, conditionally when etag is not empty (see Put).
+	Delete(ctx context.Context, href, etag string) error
 }
+
+// ErrPreconditionFailed reports that an item changed on the server since its ETag
+// was read, so a conditional write or delete was not carried out.
+var ErrPreconditionFailed = errors.New("dav: item changed on the server in the meantime")
 
 // Direction selects which way items flow.
 type Direction string

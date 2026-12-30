@@ -144,13 +144,11 @@ func inspectDst(ctx context.Context, dst Collection, st ItemState, idx map[strin
 // run and rewrite it forever. The read-back costs one GET per write, not per
 // item and not per run.
 //
-// etag is advisory: it is passed to the client so a conditional PUT can be sent
-// once go-webdav supports If-Match/If-None-Match (it does not today, see the
-// TODO in caldav/client.go). Until then a write is unconditional, i.e. a change
-// made on the destination between the listing and the write is overwritten
-// without a 412.
-func putMirror(ctx context.Context, dst Collection, href, etag string, data []byte) (string, string, string, error) {
-	stored, err := dst.Put(ctx, Item{Href: href, ETag: etag, Data: data})
+// The write is unconditional: in a one-way job the source wins, so an edit made on
+// the destination between the listing and the write would be undone by the next
+// run anyway.
+func putMirror(ctx context.Context, dst Collection, href string, data []byte) (string, string, string, error) {
+	stored, err := dst.Put(ctx, Item{Href: href, Data: data})
 	if err != nil {
 		return "", "", "", err
 	}

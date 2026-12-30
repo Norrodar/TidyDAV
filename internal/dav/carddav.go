@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/emersion/go-vcard"
+	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/carddav"
 )
 
@@ -73,7 +74,7 @@ func (c *CardDAVCollection) Put(ctx context.Context, item Item) (Item, error) {
 	if !strings.HasPrefix(path, "/") {
 		path = strings.TrimRight(c.path, "/") + "/" + path
 	}
-	obj, err := c.client.PutAddressObject(ctx, path, card, nil)
+	obj, err := c.client.PutAddressObject(ctx, path, card, &carddav.PutAddressObjectOptions{IfMatch: ifMatch(item.ETag)})
 	if err != nil {
 		return Item{}, fmt.Errorf("dav: put %s: %w", path, err)
 	}
@@ -85,8 +86,8 @@ func (c *CardDAVCollection) Put(ctx context.Context, item Item) (Item, error) {
 }
 
 // Delete removes an address object.
-func (c *CardDAVCollection) Delete(ctx context.Context, href string) error {
-	if err := c.client.RemoveAll(ctx, href, nil); err != nil {
+func (c *CardDAVCollection) Delete(ctx context.Context, href, etag string) error {
+	if err := c.client.RemoveAll(ctx, href, &webdav.RemoveAllOptions{IfMatch: ifMatch(etag)}); err != nil {
 		return fmt.Errorf("dav: delete %s: %w", href, err)
 	}
 	return nil

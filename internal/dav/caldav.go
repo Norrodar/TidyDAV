@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -22,9 +23,30 @@ import (
 func davHTTPClient(username, password string, allowPrivate bool) webdav.HTTPClient {
 	base := outbound.Client(60*time.Second, allowPrivate)
 	if username != "" {
-		return webdav.HTTPClientWithBasicAuth(base, username, password)
+		return conditionalClient{webdav.HTTPClientWithBasicAuth(base, username, password)}
 	}
-	return base
+	return conditionalClient{base}
+}
+
+// conditionalClient turns a 412 answer into ErrPreconditionFailed: go-webdav
+// keeps its HTTP error type internal, so callers could not tell it apart.
+type conditionalClient struct{ webdav.HTTPClient }
+
+func (c conditionalClient) Do(req *http.Request) (*http.Response, error) {
+	resp, err := c.HTTPClient.Do(req)
+	if err == nil && resp.StatusCode == http.StatusPreconditionFailed {
+		_ = resp.Body.Close()
+		return nil, ErrPreconditionFailed
+	}
+	return resp, err
+}
+
+// ifMatch renders an ETag as go-webdav hands it out (unquoted) as a condition.
+func ifMatch(etag string) webdav.ConditionalMatch {
+	if etag == "" {
+		return ""
+	}
+	return webdav.ConditionalMatch(`"` + etag + `"`)
 }
 
 var _ Collection = (*CalDAVCollection)(nil)
@@ -89,7 +111,7 @@ func (c *CalDAVCollection) Put(ctx context.Context, item Item) (Item, error) {
 	if !strings.HasPrefix(path, "/") {
 		path = strings.TrimRight(c.path, "/") + "/" + path
 	}
-	obj, err := c.client.PutCalendarObject(ctx, path, cal, nil)
+	obj, err := c.client.PutCalendarObject(ctx, path, cal, &caldav.PutCalendarObjectOptions{IfMatch: ifMatch(item.ETag)})
 	if err != nil {
 		return Item{}, fmt.Errorf("dav: put %s: %w", path, err)
 	}
@@ -101,8 +123,8 @@ func (c *CalDAVCollection) Put(ctx context.Context, item Item) (Item, error) {
 }
 
 // Delete removes a calendar object.
-func (c *CalDAVCollection) Delete(ctx context.Context, href string) error {
-	if err := c.client.RemoveAll(ctx, href, nil); err != nil {
+func (c *CalDAVCollection) Delete(ctx context.Context, href, etag string) error {
+	if err := c.client.RemoveAll(ctx, href, &webdav.RemoveAllOptions{IfMatch: ifMatch(etag)}); err != nil {
 		return fmt.Errorf("dav: delete %s: %w", href, err)
 	}
 	return nil

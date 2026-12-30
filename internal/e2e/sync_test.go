@@ -34,6 +34,10 @@ func (d *davServer) serve(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	body, ok := d.items[r.URL.Path]
+	if m := r.Header.Get("If-Match"); m != "" && (!ok || m != davETag(body)) {
+		w.WriteHeader(http.StatusPreconditionFailed)
+		return
+	}
 	switch r.Method {
 	case "PROPFIND":
 		var sb strings.Builder

@@ -36,13 +36,19 @@ func (f *fakeColl) Get(_ context.Context, href string) (Item, error) {
 }
 
 func (f *fakeColl) Put(_ context.Context, item Item) (Item, error) {
+	if item.ETag != "" && item.ETag != f.items[item.Href].ETag {
+		return Item{}, ErrPreconditionFailed
+	}
 	f.seq++
 	stored := Item{Href: item.Href, ETag: fmt.Sprintf("etag-%d", f.seq), Data: item.Data}
 	f.items[item.Href] = stored
 	return stored, nil
 }
 
-func (f *fakeColl) Delete(_ context.Context, href string) error {
+func (f *fakeColl) Delete(_ context.Context, href, etag string) error {
+	if etag != "" && etag != f.items[href].ETag {
+		return ErrPreconditionFailed
+	}
 	delete(f.items, href)
 	return nil
 }

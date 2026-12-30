@@ -2,6 +2,7 @@ package dav
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -68,20 +69,44 @@ func dataOf(ctx context.Context, coll Collection, si sideItem) ([]byte, error) {
 	return item.Data, nil
 }
 
-// copyItem copies si from one collection to another at toHref and returns the
-// copy as the receiving server holds it.
-func copyItem(ctx context.Context, from, to Collection, si sideItem, toHref string) (sideItem, error) {
+// conditionally runs a write against the version of an item seen in this run's
+// listing. A refusal is double-checked by reading the item: servers that reissue
+// ETags refuse although nothing changed, and then the write is repeated without
+// the condition. ErrPreconditionFailed is only returned for a real change.
+func conditionally(ctx context.Context, coll Collection, seen sideItem, write func(etag string) error) error {
+	err := write(seen.etag)
+	if seen.etag == "" || !errors.Is(err, ErrPreconditionFailed) {
+		return err
+	}
+	if seen.hash != "" {
+		now, getErr := coll.Get(ctx, seen.href)
+		if getErr != nil || bodyHash(now.Data) != seen.hash {
+			return err
+		}
+	}
+	return write("")
+}
+
+// copyItem copies si from one collection to another and returns the copy as the
+// receiving server holds it. over is the item it replaces; for a new one only its
+// href is set.
+func copyItem(ctx context.Context, from, to Collection, si, over sideItem) (sideItem, error) {
 	data, err := dataOf(ctx, from, si)
 	if err != nil {
 		return sideItem{}, err
 	}
-	stored, err := to.Put(ctx, Item{Href: toHref, Data: data})
+	var stored Item
+	err = conditionally(ctx, to, over, func(etag string) error {
+		var err error
+		stored, err = to.Put(ctx, Item{Href: over.href, ETag: etag, Data: data})
+		return err
+	})
 	if err != nil {
-		return sideItem{}, fmt.Errorf("put %s: %w", toHref, err)
+		return sideItem{}, fmt.Errorf("put %s: %w", over.href, err)
 	}
 	out := sideItem{href: stored.Href, etag: stored.ETag, uid: si.uid, hash: bodyHash(data)}
 	if out.href == "" {
-		out.href = toHref
+		out.href = over.href
 	}
 	// Learn the server's own rendering, as putMirror does. Here the other side's
 	// edits count, though: if the ETag moved between our PUT and this read,
@@ -190,14 +215,20 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 				// write, only remember the current ETags.
 				state.Items[uid] = pairState(uid, ai, bi)
 			case ai.changed && !bi.changed:
-				stored, err := copyItem(ctx, a, b, ai, bi.href)
+				stored, err := copyItem(ctx, a, b, ai, bi)
+				if errors.Is(err, ErrPreconditionFailed) {
+					continue // edited just now: the next run sees both versions
+				}
 				if err != nil {
 					return res, err
 				}
 				state.Items[uid] = pairState(uid, ai, stored)
 				res.Updated++
 			case bi.changed && !ai.changed:
-				stored, err := copyItem(ctx, b, a, bi, ai.href)
+				stored, err := copyItem(ctx, b, a, bi, ai)
+				if errors.Is(err, ErrPreconditionFailed) {
+					continue // edited just now: the next run sees both versions
+				}
 				if err != nil {
 					return res, err
 				}
@@ -209,13 +240,19 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 					return res, err
 				}
 				if aWins {
-					stored, err := copyItem(ctx, a, b, ai, bi.href)
+					stored, err := copyItem(ctx, a, b, ai, bi)
+					if errors.Is(err, ErrPreconditionFailed) {
+						continue // edited just now: the next run sees both versions
+					}
 					if err != nil {
 						return res, err
 					}
 					state.Items[uid] = pairState(uid, ai, stored)
 				} else {
-					stored, err := copyItem(ctx, b, a, bi, ai.href)
+					stored, err := copyItem(ctx, b, a, bi, ai)
+					if errors.Is(err, ErrPreconditionFailed) {
+						continue // edited just now: the next run sees both versions
+					}
 					if err != nil {
 						return res, err
 					}
@@ -226,13 +263,17 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 
 		case aOK && !bOK:
 			if stOK && st.DstHref != "" && !ai.changed {
-				if err := a.Delete(ctx, ai.href); err != nil {
+				err := conditionally(ctx, a, ai, func(etag string) error { return a.Delete(ctx, ai.href, etag) })
+				if errors.Is(err, ErrPreconditionFailed) {
+					continue // edited just now: the change beats the delete
+				}
+				if err != nil {
 					return res, fmt.Errorf("delete A %s: %w", ai.href, err)
 				}
 				delete(state.Items, uid)
 				res.Deleted++
 			} else {
-				stored, err := copyItem(ctx, a, b, ai, destHref(uid, opts.suffix()))
+				stored, err := copyItem(ctx, a, b, ai, sideItem{href: destHref(uid, opts.suffix())})
 				if err != nil {
 					return res, err
 				}
@@ -242,13 +283,17 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 
 		case !aOK && bOK:
 			if stOK && st.SrcHref != "" && !bi.changed {
-				if err := b.Delete(ctx, bi.href); err != nil {
+				err := conditionally(ctx, b, bi, func(etag string) error { return b.Delete(ctx, bi.href, etag) })
+				if errors.Is(err, ErrPreconditionFailed) {
+					continue // edited just now: the change beats the delete
+				}
+				if err != nil {
 					return res, fmt.Errorf("delete B %s: %w", bi.href, err)
 				}
 				delete(state.Items, uid)
 				res.Deleted++
 			} else {
-				stored, err := copyItem(ctx, b, a, bi, destHref(uid, opts.suffix()))
+				stored, err := copyItem(ctx, b, a, bi, sideItem{href: destHref(uid, opts.suffix())})
 				if err != nil {
 					return res, err
 				}

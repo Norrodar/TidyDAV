@@ -22,9 +22,9 @@ func (r *recordColl) Put(ctx context.Context, item Item) (Item, error) {
 	return r.Collection.Put(ctx, item)
 }
 
-func (r *recordColl) Delete(ctx context.Context, href string) error {
+func (r *recordColl) Delete(ctx context.Context, href, etag string) error {
 	r.deletes++
-	return r.Collection.Delete(ctx, href)
+	return r.Collection.Delete(ctx, href, etag)
 }
 
 func (r *recordColl) reset() { r.puts, r.deletes = 0, 0 }

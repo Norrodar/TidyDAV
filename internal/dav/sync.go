@@ -194,14 +194,14 @@ func syncOneWay(ctx context.Context, src, dst Collection, state *State, opts Opt
 			if href == "" {
 				href = destHref(uid, opts.suffix())
 			}
-			newHref, newETag, newHash, err := putMirror(ctx, dst, href, "", item.Data)
+			newHref, newETag, newHash, err := putMirror(ctx, dst, href, item.Data)
 			if err != nil {
 				return res, fmt.Errorf("create: %w", err)
 			}
 			cur.DstHref, cur.DstETag, cur.DstHash = newHref, newETag, newHash
 			res.Created++
 		case status == dstDrifted || srcChanged:
-			newHref, newETag, newHash, err := putMirror(ctx, dst, cur.DstHref, cur.DstETag, item.Data)
+			newHref, newETag, newHash, err := putMirror(ctx, dst, cur.DstHref, item.Data)
 			if err != nil {
 				return res, fmt.Errorf("update %s: %w", cur.DstHref, err)
 			}
@@ -224,7 +224,7 @@ func syncOneWay(ctx context.Context, src, dst Collection, state *State, opts Opt
 			// do not count it either: the counter reports what this run removed
 			// from the destination, not how many state entries it dropped.
 			if _, ok := lookupMeta(dstIdx, st.DstHref); ok {
-				if err := dst.Delete(ctx, st.DstHref); err != nil {
+				if err := dst.Delete(ctx, st.DstHref, ""); err != nil {
 					return res, fmt.Errorf("delete %s: %w", st.DstHref, err)
 				}
 				res.Deleted++
