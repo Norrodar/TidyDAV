@@ -20,7 +20,7 @@ func logger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil
 
 func newStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "s.db"), logger())
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "s.db"), "test-key", logger())
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

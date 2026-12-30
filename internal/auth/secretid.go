@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
@@ -54,4 +56,21 @@ func (s *Service) CreateSecretUser(ctx context.Context) (user *store.User, secre
 		return nil, "", err
 	}
 	return u, secret, nil
+}
+
+// AuthenticateSecret returns the anonymous user an access key belongs to. The key
+// is all such a user has, so without this a lost cookie would mean lost data.
+func (s *Service) AuthenticateSecret(ctx context.Context, secret string) (*store.User, error) {
+	if !s.anonymousAllowed() {
+		return nil, ErrAnonymousDisabled
+	}
+	secret = strings.ToLower(strings.TrimSpace(secret))
+	if secret == "" {
+		return nil, ErrInvalidCredentials
+	}
+	u, err := s.store.UserBySecretHash(ctx, hashSecret(secret))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrInvalidCredentials
+	}
+	return u, err
 }

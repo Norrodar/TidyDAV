@@ -52,7 +52,8 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	return nil
 }
 
-// ConfirmPasswordReset validates a token and sets a new password.
+// ConfirmPasswordReset validates a token and sets a new password. It ends all
+// sessions of the account.
 func (s *Service) ConfirmPasswordReset(ctx context.Context, token, newPassword string) error {
 	if strings.TrimSpace(newPassword) == "" {
 		return ErrInvalidCredentials
@@ -77,5 +78,6 @@ func (s *Service) ConfirmPasswordReset(ctx context.Context, token, newPassword s
 		return err
 	}
 	_ = s.store.DeletePasswordReset(ctx, pr.TokenHash)
-	return nil
+	// Whoever resets a password may be doing so because someone else has it.
+	return s.store.DeleteUserSessions(ctx, pr.UserID)
 }

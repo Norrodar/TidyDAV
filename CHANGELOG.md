@@ -169,8 +169,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   treats both sides as new, deletes nothing, and a one-way job refills its destination
   from the source. URLs, credentials and schedule survive.
 
+- Access keys are usable. The `public` and `both` access modes existed in the API only:
+  the sign-in page never offered them, and an anonymous user who lost the cookie had no
+  way back. The page now creates a key ("Start without an account") and accepts it again
+  (`POST /auth/secret/login`). An anonymous visitor also no longer takes the place of
+  the first account, which becomes admin.
+
 ### Changed
 
+- `TIDYDAV_SECRET_KEY` now does something: it encrypts the stored credentials (see
+  Security below). It was required and documented as the cookie signing key, but never
+  read. Keep it, and back it up apart from the database; with another key TidyDAV still
+  starts, logs an error, and the passwords have to be entered again. **Going back to an
+  earlier version is not possible** once the credentials are encrypted.
 - All dependencies are on their current releases: Go 1.27 for builds (1.26 minimum),
   go-webdav 0.8, go-oidc 3.22, go-jose 4.1.9 (fixes three known vulnerabilities),
   SQLite 1.64; SvelteKit 3, Vite 8, Vitest 5, ESLint 10 and TypeScript 6 (npm audit is
@@ -184,6 +195,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Security:** DAV and calendar source passwords and Gotify tokens were stored in plain
+  text, so every copy or backup of the database contained them. They are now encrypted
+  with AES-256-GCM under a key derived from `TIDYDAV_SECRET_KEY`. Existing entries are
+  converted on the first start, and the old plain text is purged from the file. Calendar
+  links and tokens inside source, webhook or ntfy addresses are not covered.
+- **Security:** wrong passwords could be tried without limit. After five in a row an
+  account pauses for a minute, and an unknown address takes as long to answer as a known
+  one.
+- **Security:** resetting a password now signs the account out everywhere.
+- **Security:** responses carry `X-Content-Type-Options`, `X-Frame-Options`,
+  `frame-ancestors` and `Referrer-Policy`.
+- The calendar list squeezed the link into a column a few characters wide on desktop.
+- Bidirectional sync writes and deletes conditionally (`If-Match`), so an edit made while
+  a run is under way is no longer overwritten or deleted; the next run picks it up.
 - Re-pointing a sync job no longer deletes data. The sync state survived a change of
   URL, account, direction or kind, so after switching a one-way job to another source
   calendar the next run took every old item for "deleted on the source" and removed it

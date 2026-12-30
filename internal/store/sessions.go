@@ -62,6 +62,14 @@ func (s *Store) DeleteSession(ctx context.Context, id string) error {
 	return nil
 }
 
+// DeleteUserSessions signs a user out everywhere.
+func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", userID); err != nil {
+		return fmt.Errorf("delete user sessions: %w", err)
+	}
+	return nil
+}
+
 // DeleteExpiredSessions removes all sessions that expired at or before now and
 // returns the number deleted.
 func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error) {

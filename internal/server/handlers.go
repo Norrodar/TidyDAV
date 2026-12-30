@@ -115,6 +115,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.app.Auth.Authenticate(r.Context(), req.Email, req.Password)
+	if errors.Is(err, auth.ErrTooManyAttempts) {
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusTooManyRequests, "too many failed attempts; try again in a minute")
+		return
+	}
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		writeError(w, http.StatusUnauthorized, "invalid email or password")
 		return
@@ -153,6 +158,36 @@ func (s *Server) handleSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, secretResponse{Secret: secret, User: toUserResponse(u)})
+}
+
+type secretLoginRequest struct {
+	Secret string `json:"secret"`
+}
+
+// handleSecretLogin signs an anonymous user back in with the access key they got
+// from handleSecret.
+func (s *Server) handleSecretLogin(w http.ResponseWriter, r *http.Request) {
+	var req secretLoginRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	u, err := s.app.Auth.AuthenticateSecret(r.Context(), req.Secret)
+	switch {
+	case errors.Is(err, auth.ErrAnonymousDisabled):
+		writeError(w, http.StatusForbidden, "anonymous access is disabled")
+		return
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		writeError(w, http.StatusUnauthorized, "unknown access key")
+		return
+	case err != nil:
+		s.serverError(w, "secret login", err)
+		return
+	}
+	if err := s.app.Auth.StartSession(r.Context(), w, u); err != nil {
+		s.serverError(w, "start session", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.sessionPayload(u))
 }
 
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {

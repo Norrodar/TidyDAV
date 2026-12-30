@@ -19,7 +19,7 @@ func newService(t *testing.T, mode config.AccessMode, allowRegistration bool) *S
 	ctx := context.Background()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "auth.db"), logger)
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "auth.db"), "test-key", logger)
 	if err != nil {
 		t.Fatalf("store.Open() error: %v", err)
 	}

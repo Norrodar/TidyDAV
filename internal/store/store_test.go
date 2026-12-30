@@ -15,7 +15,7 @@ func newTestStore(t *testing.T) *Store {
 	t.Helper()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "test.db")
-	st, err := Open(ctx, path, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	st, err := Open(ctx, path, "test-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("Open() error: %v", err)
 	}

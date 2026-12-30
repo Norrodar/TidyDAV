@@ -115,7 +115,7 @@ Prefix `TIDYDAV_`. Only two are required.
 ### Instance
 | Var | Req | Default | Description |
 |---|---|---|---|
-| `TIDYDAV_SECRET_KEY` | **yes** | — | Key for signing sessions/cookies. Generate: `openssl rand -hex 32`. |
+| `TIDYDAV_SECRET_KEY` | **yes** | — | Encrypts stored credentials (DAV/source passwords, Gotify tokens). Keep it: with another key they must be entered again. Generate: `openssl rand -hex 32`. |
 | `TIDYDAV_BASE_URL` | **yes** | — | Public base URL, e.g. `https://dav.example.com`. Used for OIDC redirect, ICS links, email links. |
 | `TIDYDAV_DB_PATH` | no | `/data/tidydav.db` | SQLite file path. |
 | `TIDYDAV_LISTEN_ADDR` | no | `:8080` | Listen address. |

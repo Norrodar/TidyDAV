@@ -13,7 +13,7 @@ import (
 var migrationsFS embed.FS
 
 // Migrate applies all embedded migrations that have not yet run, in filename
-// order. Each migration runs in its own transaction and is recorded in the
+// order, then encrypts credentials that are still stored in plain text. Each migration runs in its own transaction and is recorded in the
 // schema_migrations table, so Migrate is safe to call on every boot.
 func (s *Store) Migrate(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -52,7 +52,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		}
 		s.log.Info("applied migration", "version", name)
 	}
-	return nil
+	return s.encryptStored(ctx)
 }
 
 func (s *Store) migrationApplied(ctx context.Context, name string) (bool, error) {

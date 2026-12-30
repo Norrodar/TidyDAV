@@ -27,6 +27,7 @@ func New(a *app.App) (*Server, error) {
 		middleware.RequestID(),
 		middleware.Logger(a.Log),
 		middleware.Recover(a.Log),
+		middleware.SecurityHeaders(),
 	)
 	return s, nil
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -64,18 +65,33 @@ func (s *Service) Register(ctx context.Context, email, password string) (*store.
 	return u, nil
 }
 
-// Authenticate verifies email+password credentials.
+// decoyHash is compared against when there is no account, so that the response
+// time does not reveal which emails exist.
+var decoyHash = sync.OnceValue(func() string {
+	hash, _ := hashPassword("tidydav decoy")
+	return hash
+})
+
+// Authenticate verifies email+password credentials. After several failures in a
+// row the account is paused for a moment and ErrTooManyAttempts is returned.
 func (s *Service) Authenticate(ctx context.Context, email, password string) (*store.User, error) {
 	email = strings.TrimSpace(strings.ToLower(email))
+	if !s.logins.allowed(email) {
+		return nil, ErrTooManyAttempts
+	}
 	u, err := s.store.UserByEmail(ctx, email)
 	if errors.Is(err, store.ErrNotFound) {
+		_ = checkPassword(decoyHash(), password)
+		s.logins.failed(email)
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !u.PasswordHash.Valid || !checkPassword(u.PasswordHash.String, password) {
+		s.logins.failed(email)
 		return nil, ErrInvalidCredentials
 	}
+	s.logins.succeeded(email)
 	return u, nil
 }

@@ -22,6 +22,7 @@ var (
 	ErrAnonymousDisabled  = errors.New("auth: anonymous access is disabled")
 	ErrOIDCNotConfigured  = errors.New("auth: oidc is not configured")
 	ErrGroupNotAllowed    = errors.New("auth: user is not in an allowed group")
+	ErrTooManyAttempts    = errors.New("auth: too many failed attempts")
 	ErrInvalidResetToken  = errors.New("auth: invalid or expired reset token")
 )
 
@@ -37,12 +38,13 @@ type Service struct {
 	log    *slog.Logger
 	mailer mail.Mailer
 	oidc   *oidcProvider // nil when OIDC is not configured
+	logins *loginGuard
 }
 
 // New creates the auth service. When OIDC is configured it performs provider
 // discovery, so it requires network access and may fail at startup.
 func New(ctx context.Context, cfg *config.Config, st *store.Store, log *slog.Logger) (*Service, error) {
-	s := &Service{cfg: cfg, store: st, log: log, mailer: mail.NewFromConfig(cfg.SMTP)}
+	s := &Service{cfg: cfg, store: st, log: log, mailer: mail.NewFromConfig(cfg.SMTP), logins: newLoginGuard()}
 	if cfg.OIDC.Enabled() {
 		p, err := newOIDCProvider(ctx, cfg)
 		if err != nil {

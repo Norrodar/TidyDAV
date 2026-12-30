@@ -31,7 +31,7 @@ type App struct {
 
 // New opens the store, runs migrations and initialises authentication.
 func New(ctx context.Context, cfg *config.Config, log *slog.Logger, version string) (*App, error) {
-	st, err := store.Open(ctx, cfg.DBPath, log)
+	st, err := store.Open(ctx, cfg.DBPath, cfg.SecretKey, log)
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}

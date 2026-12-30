@@ -3,10 +3,13 @@ package auth
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/Norrodar/TidyDAV/internal/config"
+	"github.com/Norrodar/TidyDAV/internal/store"
 )
 
 type captureMailer struct{ lastBody string }
@@ -33,9 +36,16 @@ func TestPasswordResetFlow(t *testing.T) {
 	svc.mailer = mailer
 	ctx := context.Background()
 
-	if _, err := svc.Register(ctx, "r@example.com", "oldpassword"); err != nil {
+	u, err := svc.Register(ctx, "r@example.com", "oldpassword")
+	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
+	rec := httptest.NewRecorder()
+	if err := svc.StartSession(ctx, rec, u); err != nil {
+		t.Fatalf("StartSession: %v", err)
+	}
+	signedIn := httptest.NewRequest(http.MethodGet, "/", nil)
+	signedIn.AddCookie(rec.Result().Cookies()[0])
 	if err := svc.RequestPasswordReset(ctx, "r@example.com"); err != nil {
 		t.Fatalf("RequestPasswordReset: %v", err)
 	}
@@ -49,6 +59,9 @@ func TestPasswordResetFlow(t *testing.T) {
 	}
 	if _, err := svc.Authenticate(ctx, "r@example.com", "newpassword"); err != nil {
 		t.Errorf("new password failed: %v", err)
+	}
+	if _, err := svc.UserFromRequest(ctx, signedIn); !errors.Is(err, store.ErrNotFound) {
+		t.Error("a session from before the reset is still signed in")
 	}
 	// Token cannot be reused.
 	if err := svc.ConfirmPasswordReset(ctx, token, "another"); !errors.Is(err, ErrInvalidResetToken) {

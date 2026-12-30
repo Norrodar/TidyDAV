@@ -50,10 +50,14 @@ func (s *Store) CreateSyncJob(ctx context.Context, j *SyncJob) error {
 		j.CreatedAt = now
 	}
 	j.UpdatedAt = now
-	_, err := s.db.ExecContext(ctx,
+	aPass, bPass, err := s.sealJob(j)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO sync_jobs (`+syncJobColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		j.ID, j.UserID, j.Name, j.Kind, j.Direction, j.Conflict,
-		j.AURL, j.AUsername, j.APassword, j.BURL, j.BUsername, j.BPassword,
+		j.AURL, j.AUsername, aPass, j.BURL, j.BUsername, bPass,
 		j.IntervalSeconds, boolToInt(j.Enabled), j.WindowStart, j.WindowEnd, notifOrEmpty(j.State),
 		formatTime(j.LastRunAt), j.LastStatus,
 		j.CreatedAt.Format(time.RFC3339), j.UpdatedAt.Format(time.RFC3339),
@@ -62,6 +66,15 @@ func (s *Store) CreateSyncJob(ctx context.Context, j *SyncJob) error {
 		return fmt.Errorf("create sync job: %w", err)
 	}
 	return nil
+}
+
+// sealJob returns the job's passwords as they go into the database.
+func (s *Store) sealJob(j *SyncJob) (aPass, bPass string, err error) {
+	if aPass, err = s.seal.seal(j.APassword); err != nil {
+		return "", "", err
+	}
+	bPass, err = s.seal.seal(j.BPassword)
+	return aPass, bPass, err
 }
 
 // UpdateSyncJob updates a job's configuration (owner-scoped). State and run
@@ -73,6 +86,10 @@ func (s *Store) CreateSyncJob(ctx context.Context, j *SyncJob) error {
 // item as "deleted on the source" and remove it from the other side.
 func (s *Store) UpdateSyncJob(ctx context.Context, j *SyncJob) error {
 	j.UpdatedAt = time.Now().UTC()
+	aPass, bPass, err := s.sealJob(j)
+	if err != nil {
+		return err
+	}
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE sync_jobs SET name = ?, kind = ?, direction = ?, conflict = ?,
 		     a_url = ?, a_username = ?, a_password = ?, b_url = ?, b_username = ?, b_password = ?,
@@ -81,7 +98,7 @@ func (s *Store) UpdateSyncJob(ctx context.Context, j *SyncJob) error {
 		     last_status = CASE WHEN `+sameSyncTarget+` THEN last_status ELSE '' END
 		 WHERE id = ? AND user_id = ?`,
 		j.Name, j.Kind, j.Direction, j.Conflict,
-		j.AURL, j.AUsername, j.APassword, j.BURL, j.BUsername, j.BPassword,
+		j.AURL, j.AUsername, aPass, j.BURL, j.BUsername, bPass,
 		j.IntervalSeconds, boolToInt(j.Enabled), j.WindowStart, j.WindowEnd, j.UpdatedAt.Format(time.RFC3339),
 		j.Kind, j.Direction, j.AURL, j.AUsername, j.BURL, j.BUsername,
 		j.Kind, j.Direction, j.AURL, j.AUsername, j.BURL, j.BUsername,
@@ -141,7 +158,7 @@ func (s *Store) DeleteSyncJob(ctx context.Context, id, userID string) error {
 // SyncJobByID returns a job by id, or ErrNotFound.
 func (s *Store) SyncJobByID(ctx context.Context, id string) (*SyncJob, error) {
 	row := s.db.QueryRowContext(ctx, "SELECT "+syncJobColumns+" FROM sync_jobs WHERE id = ?", id)
-	j, err := scanSyncJob(row)
+	j, err := s.scanSyncJob(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -159,7 +176,7 @@ func (s *Store) SyncJobsByUser(ctx context.Context, userID string) ([]*SyncJob, 
 		return nil, fmt.Errorf("query sync jobs: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	return scanSyncJobs(rows)
+	return s.scanSyncJobs(rows)
 }
 
 // AllEnabledSyncJobs returns every enabled job across users.
@@ -170,13 +187,13 @@ func (s *Store) AllEnabledSyncJobs(ctx context.Context) ([]*SyncJob, error) {
 		return nil, fmt.Errorf("query enabled sync jobs: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	return scanSyncJobs(rows)
+	return s.scanSyncJobs(rows)
 }
 
-func scanSyncJobs(rows *sql.Rows) ([]*SyncJob, error) {
+func (s *Store) scanSyncJobs(rows *sql.Rows) ([]*SyncJob, error) {
 	var jobs []*SyncJob
 	for rows.Next() {
-		j, err := scanSyncJob(rows)
+		j, err := s.scanSyncJob(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -185,7 +202,7 @@ func scanSyncJobs(rows *sql.Rows) ([]*SyncJob, error) {
 	return jobs, rows.Err()
 }
 
-func scanSyncJob(sc rowScanner) (*SyncJob, error) {
+func (s *Store) scanSyncJob(sc rowScanner) (*SyncJob, error) {
 	var (
 		j                         SyncJob
 		enabled                   int64
@@ -197,6 +214,7 @@ func scanSyncJob(sc rowScanner) (*SyncJob, error) {
 		&j.IntervalSeconds, &enabled, &j.WindowStart, &j.WindowEnd, &state, &lastRun, &j.LastStatus, &created, &updated); err != nil {
 		return nil, err
 	}
+	j.APassword, j.BPassword = s.openOrEmpty(j.APassword), s.openOrEmpty(j.BPassword)
 	j.Enabled = enabled != 0
 	j.State = json.RawMessage(state)
 	j.LastRunAt = parseTime(lastRun)

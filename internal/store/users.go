@@ -55,6 +55,12 @@ func (s *Store) UserByOIDCSubject(ctx context.Context, subject string) (*User, e
 	return s.userBy(ctx, "oidc_subject", subject)
 }
 
+// UserBySecretHash returns the anonymous user with the given access-key hash, or
+// ErrNotFound.
+func (s *Store) UserBySecretHash(ctx context.Context, hash string) (*User, error) {
+	return s.userBy(ctx, "secret_hash", hash)
+}
+
 // userBy looks up a single user by an internal (non-user-supplied) column name.
 func (s *Store) userBy(ctx context.Context, column, value string) (*User, error) {
 	row := s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE "+column+" = ?", value)
@@ -83,7 +89,7 @@ func (s *Store) UpdateUserAvatarAndAdmin(ctx context.Context, id, avatarURL stri
 }
 
 // CreateUserBootstrapAdmin inserts a user, atomically marking it admin only when
-// it is the very first user. The count and insert run in one transaction so two
+// it is the very first user with a login (anonymous access keys do not count). The count and insert run in one transaction so two
 // concurrent first registrations cannot both become admin. On success u.IsAdmin
 // reflects what was stored.
 func (s *Store) CreateUserBootstrapAdmin(ctx context.Context, u *User) error {
@@ -97,7 +103,7 @@ func (s *Store) CreateUserBootstrapAdmin(ctx context.Context, u *User) error {
 	defer func() { _ = tx.Rollback() }()
 
 	var count int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(1) FROM users").Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(1) FROM users WHERE kind <> 'secret'").Scan(&count); err != nil {
 		return fmt.Errorf("count users: %w", err)
 	}
 	u.IsAdmin = count == 0

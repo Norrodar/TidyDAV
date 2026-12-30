@@ -45,14 +45,14 @@ func (s *Store) CreateFeed(ctx context.Context, f *Feed) error {
 	}
 	f.UpdatedAt = now
 
-	sources, err := marshalSources(f.Sources)
+	sources, notif, err := s.sealFeed(f)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO feeds (`+feedColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		f.ID, f.UserID, f.Name, f.Secret, sources, rulesOrEmpty(f.Rules), f.TTLSeconds,
-		f.BasicAuthUser, f.BasicAuthHash, notifOrEmpty(f.Notifications),
+		f.BasicAuthUser, f.BasicAuthHash, notifOrEmpty(notif),
 		formatTime(f.LastServedAt), f.ServeCount,
 		f.CreatedAt.Format(time.RFC3339), f.UpdatedAt.Format(time.RFC3339),
 	)
@@ -65,7 +65,7 @@ func (s *Store) CreateFeed(ctx context.Context, f *Feed) error {
 // UpdateFeed updates a feed owned by f.UserID. Returns ErrNotFound if no such feed.
 func (s *Store) UpdateFeed(ctx context.Context, f *Feed) error {
 	f.UpdatedAt = time.Now().UTC()
-	sources, err := marshalSources(f.Sources)
+	sources, notif, err := s.sealFeed(f)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func (s *Store) UpdateFeed(ctx context.Context, f *Feed) error {
 		     basic_auth_user = ?, basic_auth_hash = ?, notifications = ?, updated_at = ?
 		 WHERE id = ? AND user_id = ?`,
 		f.Name, f.Secret, sources, rulesOrEmpty(f.Rules), f.TTLSeconds,
-		f.BasicAuthUser, f.BasicAuthHash, notifOrEmpty(f.Notifications), f.UpdatedAt.Format(time.RFC3339),
+		f.BasicAuthUser, f.BasicAuthHash, notifOrEmpty(notif), f.UpdatedAt.Format(time.RFC3339),
 		f.ID, f.UserID,
 	)
 	if err != nil {
@@ -116,7 +116,7 @@ func (s *Store) FeedBySecret(ctx context.Context, secret string) (*Feed, error) 
 
 func (s *Store) feedBy(ctx context.Context, column, value string) (*Feed, error) {
 	row := s.db.QueryRowContext(ctx, "SELECT "+feedColumns+" FROM feeds WHERE "+column+" = ?", value)
-	f, err := scanFeed(row)
+	f, err := s.scanFeed(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -135,7 +135,7 @@ func (s *Store) FeedsByUser(ctx context.Context, userID string) ([]*Feed, error)
 	}
 	defer func() { _ = rows.Close() }()
 
-	return scanFeeds(rows)
+	return s.scanFeeds(rows)
 }
 
 // AllFeeds returns every feed across all users, oldest first.
@@ -145,17 +145,17 @@ func (s *Store) AllFeeds(ctx context.Context) ([]*Feed, error) {
 		return nil, fmt.Errorf("query feeds: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	return scanFeeds(rows)
+	return s.scanFeeds(rows)
 }
 
-func scanFeeds(rows interface {
+func (s *Store) scanFeeds(rows interface {
 	Next() bool
 	Scan(...any) error
 	Err() error
 }) ([]*Feed, error) {
 	var feeds []*Feed
 	for rows.Next() {
-		f, err := scanFeed(rows)
+		f, err := s.scanFeed(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -164,7 +164,7 @@ func scanFeeds(rows interface {
 	return feeds, rows.Err()
 }
 
-func scanFeed(sc rowScanner) (*Feed, error) {
+func (s *Store) scanFeed(sc rowScanner) (*Feed, error) {
 	var (
 		f                     Feed
 		sources, rules, notif string
@@ -182,10 +182,39 @@ func scanFeed(sc rowScanner) (*Feed, error) {
 		}
 	}
 	f.Rules = json.RawMessage(rules)
-	f.Notifications = json.RawMessage(notif)
+	for i := range f.Sources {
+		f.Sources[i].Password = s.openOrEmpty(f.Sources[i].Password)
+	}
+	opened, err := mapGotifyToken(json.RawMessage(notif), func(v string) (string, error) { return s.openOrEmpty(v), nil })
+	if err != nil {
+		return nil, fmt.Errorf("decode feed notifications: %w", err)
+	}
+	f.Notifications = opened
 	f.CreatedAt = parseTime(created)
 	f.UpdatedAt = parseTime(updated)
 	return &f, nil
+}
+
+// sealFeed returns the feed's sources and notifications as they go into the
+// database: encoded, with the credentials encrypted.
+func (s *Store) sealFeed(f *Feed) (string, json.RawMessage, error) {
+	sealed := make([]FeedSource, len(f.Sources))
+	copy(sealed, f.Sources)
+	var err error
+	for i := range sealed {
+		if sealed[i].Password, err = s.seal.seal(sealed[i].Password); err != nil {
+			return "", nil, err
+		}
+	}
+	sources, err := marshalSources(sealed)
+	if err != nil {
+		return "", nil, err
+	}
+	notif, err := mapGotifyToken(f.Notifications, s.seal.seal)
+	if err != nil {
+		return "", nil, fmt.Errorf("encode feed notifications: %w", err)
+	}
+	return sources, notif, nil
 }
 
 func marshalSources(sources []FeedSource) (string, error) {

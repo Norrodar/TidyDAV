@@ -20,13 +20,19 @@ var ErrNotFound = errors.New("store: not found")
 
 // Store wraps a SQLite database handle.
 type Store struct {
-	db  *sql.DB
-	log *slog.Logger
+	db   *sql.DB
+	log  *slog.Logger
+	seal *sealer
 }
 
 // Open opens (and pings) the SQLite database at path. Use ":memory:" for an
-// ephemeral in-memory database (handy for tests).
-func Open(ctx context.Context, path string, log *slog.Logger) (*Store, error) {
+// ephemeral in-memory database (handy for tests). secretKey protects the
+// credentials stored in it (see sealer).
+func Open(ctx context.Context, path, secretKey string, log *slog.Logger) (*Store, error) {
+	seal, err := newSealer(secretKey)
+	if err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", buildDSN(path))
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
@@ -42,7 +48,7 @@ func Open(ctx context.Context, path string, log *slog.Logger) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping sqlite: %w", err)
 	}
-	return &Store{db: db, log: log}, nil
+	return &Store{db: db, log: log, seal: seal}, nil
 }
 
 // Close closes the database handle.

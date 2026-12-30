@@ -278,6 +278,10 @@ export const api = {
     request<SessionResponse>('/auth/login', jsonBody('POST', { email, password })),
   register: (email: string, password: string) =>
     request<SessionResponse>('/auth/register', jsonBody('POST', { email, password })),
+  /** Creates an anonymous user, signs it in and returns its access key (shown once). */
+  createAccessKey: () => request<{ secret: string }>('/auth/secret', { method: 'POST' }),
+  loginWithAccessKey: (secret: string) =>
+    request<SessionResponse>('/auth/secret/login', jsonBody('POST', { secret })),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   requestPasswordReset: (email: string) =>
     request<void>('/auth/reset/request', jsonBody('POST', { email })),

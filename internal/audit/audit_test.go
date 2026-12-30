@@ -14,7 +14,7 @@ import (
 func newTestLogger(t *testing.T) (*Logger, *store.Store) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "audit.db"), log)
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "audit.db"), "test-key", log)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

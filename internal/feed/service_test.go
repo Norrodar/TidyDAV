@@ -25,7 +25,7 @@ const upstreamICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//up//EN\r\n" +
 func newSvc(t *testing.T) *Service {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "feed.db"), logger)
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "feed.db"), "test-key", logger)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

@@ -200,7 +200,9 @@
       {/if}
 
       {#if !session.oidcOnly}
-        <a class="button button-secondary" href="/login">{t('home_signin_email')}</a>
+        <a class="button button-secondary" href="/login">
+          {session.accessMode === 'public' ? t('sign_in') : t('home_signin_email')}
+        </a>
       {/if}
     </div>
   </div>
