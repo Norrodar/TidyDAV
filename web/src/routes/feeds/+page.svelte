@@ -318,6 +318,7 @@
   }
   .feed {
     display: flex;
+    flex-wrap: wrap; /* the link stays readable, the buttons move below it */
     align-items: center;
     gap: var(--space-4);
   }
@@ -365,7 +366,7 @@
     margin-right: var(--space-2);
   }
   .info {
-    flex: 1;
+    flex: 1 1 320px;
     min-width: 0;
   }
   .info h2 {
@@ -449,6 +450,9 @@
     .feed {
       flex-direction: column;
       align-items: stretch;
+    }
+    .info {
+      flex: none;
     }
     .meta {
       flex-wrap: wrap;
