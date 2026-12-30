@@ -34,8 +34,8 @@
               opacity="0.14"
             />
             <rect x="20" y="30" width="160" height="30" rx="8" fill="currentColor" opacity="0.1" />
-            {#each [0, 1, 2, 3, 4, 5, 6] as col}
-              {#each [0, 1, 2, 3] as row}
+            {#each [0, 1, 2, 3, 4, 5, 6] as col (col)}
+              {#each [0, 1, 2, 3] as row (row)}
                 <rect
                   x={30 + col * 22}
                   y={72 + row * 26}

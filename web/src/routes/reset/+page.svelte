@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '$lib/i18n';
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { api, ApiError } from '$lib/api';
 
@@ -11,7 +11,7 @@
   let error = $state<string | null>(null);
 
   onMount(() => {
-    token = $page.url.searchParams.get('token') ?? '';
+    token = page.url.searchParams.get('token') ?? '';
   });
 
   async function submit(event: SubmitEvent) {

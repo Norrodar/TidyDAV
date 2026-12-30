@@ -633,8 +633,10 @@
             aria-disabled={rotating}
             href={webcalUrl(icsUrl)}
             rel="noopener"
-            title={t('subscribe_hint')}>{t('subscribe')}</a
+            title={t('subscribe_hint')}
           >
+            {t('subscribe')}
+          </a>
           <button
             type="button"
             class="button button-secondary"
@@ -663,9 +665,9 @@
     <section class="card">
       <div class="section-head">
         <h2>{t('sources')}</h2>
-        <button type="button" class="button button-secondary" onclick={addSource}
-          >{t('add_source')}</button
-        >
+        <button type="button" class="button button-secondary" onclick={addSource}>
+          {t('add_source')}
+        </button>
       </div>
       <p class="muted">{t('sources_hint')}</p>
       {#each sources as source, i (i)}
@@ -701,8 +703,10 @@
               type="button"
               class="icon"
               onclick={() => removeSource(i)}
-              aria-label={t('remove')}>×</button
+              aria-label={t('remove')}
             >
+              ×
+            </button>
           </div>
           <label class="check">
             <input
@@ -740,9 +744,9 @@
     <section class="card">
       <div class="section-head">
         <h2>{t('rules')}</h2>
-        <button type="button" class="button button-secondary" onclick={addRule}
-          >{t('add_rule')}</button
-        >
+        <button type="button" class="button button-secondary" onclick={addRule}>
+          {t('add_rule')}
+        </button>
       </div>
       <p class="muted">{rules.length === 0 ? t('no_rules') : t('rules_apply_order')}</p>
 
@@ -780,16 +784,20 @@
                 onclick={() => moveRule(i, -1)}
                 disabled={i === 0}
                 aria-label={t('move_up')}
-                title={t('move_up')}>▲</button
+                title={t('move_up')}
               >
+                ▲
+              </button>
               <button
                 type="button"
                 class="move"
                 onclick={() => moveRule(i, 1)}
                 disabled={i === rules.length - 1}
                 aria-label={t('move_down')}
-                title={t('move_down')}>▼</button
+                title={t('move_down')}
               >
+                ▼
+              </button>
             </span>
             <span class="rule-num">{i + 1}</span>
             <select
@@ -797,7 +805,7 @@
               value={rule.type}
               onchange={(e) => changeRuleType(i, e.currentTarget.value as RuleType)}
             >
-              {#each ruleTypes as rt}
+              {#each ruleTypes as rt (rt)}
                 <option value={rt}>{ruleLabel(rt)}</option>
               {/each}
             </select>
@@ -814,8 +822,10 @@
                 type="button"
                 class="icon"
                 onclick={() => removeRule(i)}
-                aria-label={t('remove')}>×</button
+                aria-label={t('remove')}
               >
+                ×
+              </button>
             </div>
           </div>
           <p class="rule-desc">{ruleHelp(rule.type)}</p>
@@ -834,13 +844,15 @@
             </div>
             <div class="chips-label">{t('fields_to_match')}</div>
             <div class="chips">
-              {#each filterChips as f}
+              {#each filterChips as f (f)}
                 <button
                   type="button"
                   class="chip"
                   class:on={hasField(rule.fields, f)}
-                  onclick={() => toggleField(rule, 'fields', f)}>{fieldLabel(f)}</button
+                  onclick={() => toggleField(rule, 'fields', f)}
                 >
+                  {fieldLabel(f)}
+                </button>
               {/each}
             </div>
             <input
@@ -870,13 +882,15 @@
           {:else if rule.type === 'dedup'}
             <div class="chips-label">{t('key_fields')}</div>
             <div class="chips">
-              {#each dedupChips as f}
+              {#each dedupChips as f (f)}
                 <button
                   type="button"
                   class="chip"
                   class:on={hasField(rule.keyFields, f)}
-                  onclick={() => toggleField(rule, 'keyFields', f)}>{fieldLabel(f)}</button
+                  onclick={() => toggleField(rule, 'keyFields', f)}
                 >
+                  {fieldLabel(f)}
+                </button>
               {/each}
             </div>
             <input
@@ -888,13 +902,15 @@
           {:else if rule.type === 'strip'}
             <div class="chips-label">{t('fields_to_strip')}</div>
             <div class="chips">
-              {#each stripChips as f}
+              {#each stripChips as f (f)}
                 <button
                   type="button"
                   class="chip"
                   class:on={hasField(rule.fields, f)}
-                  onclick={() => toggleField(rule, 'fields', f)}>{fieldLabel(f)}</button
+                  onclick={() => toggleField(rule, 'fields', f)}
                 >
+                  {fieldLabel(f)}
+                </button>
               {/each}
             </div>
             <input
@@ -925,13 +941,15 @@
           {:else if rule.type === 'alarm'}
             <div class="chips-label">{t('alarm_when')}</div>
             <div class="chips">
-              {#each alarmPresets as preset}
+              {#each alarmPresets as preset (preset)}
                 <button
                   type="button"
                   class="chip"
                   class:on={rule.minutesBefore === preset.minutes}
-                  onclick={() => (rule.minutesBefore = preset.minutes)}>{t(preset.key)}</button
+                  onclick={() => (rule.minutesBefore = preset.minutes)}
                 >
+                  {t(preset.key)}
+                </button>
               {/each}
             </div>
             <div class="row wrap">
@@ -955,9 +973,10 @@
       <h2>{t('advanced')}</h2>
 
       <div class="opt">
-        <label class="check"
-          ><input type="checkbox" bind:checked={cacheEnabled} /> {t('cache_title')}</label
-        >
+        <label class="check">
+          <input type="checkbox" bind:checked={cacheEnabled} />
+          {t('cache_title')}
+        </label>
         <p class="opt-desc">{t('cache_desc')}</p>
         {#if cacheEnabled}
           <p class="opt-desc">{t('cache_refresh_hint')}</p>
@@ -969,9 +988,10 @@
       </div>
 
       <div class="opt">
-        <label class="check"
-          ><input type="checkbox" bind:checked={authEnabled} /> {t('basic_auth_title')}</label
-        >
+        <label class="check">
+          <input type="checkbox" bind:checked={authEnabled} />
+          {t('basic_auth_title')}
+        </label>
         <p class="opt-desc">{t('basic_auth_desc')}</p>
         {#if authEnabled}
           <div class="row wrap">
@@ -1010,17 +1030,21 @@
               type="button"
               class="chip"
               class:on={notifyTriggers.includes('filter')}
-              onclick={() => toggleTrigger('filter')}>{t('rule_filter')}</button
+              onclick={() => toggleTrigger('filter')}
             >
+              {t('rule_filter')}
+            </button>
             <button
               type="button"
               class="chip"
               class:on={notifyTriggers.includes('rename')}
-              onclick={() => toggleTrigger('rename')}>{t('rule_rename')}</button
+              onclick={() => toggleTrigger('rename')}
             >
-            <button type="button" class="chip" class:on={staleEnabled} onclick={toggleStale}
-              >{t('trigger_source_stale')}</button
-            >
+              {t('rule_rename')}
+            </button>
+            <button type="button" class="chip" class:on={staleEnabled} onclick={toggleStale}>
+              {t('trigger_source_stale')}
+            </button>
           </div>
         </div>
         <div class="notify-col">
@@ -1030,20 +1054,26 @@
               type="button"
               class="chip"
               class:on={webhookEnabled}
-              onclick={() => (webhookEnabled = !webhookEnabled)}>{t('enable_webhook')}</button
+              onclick={() => (webhookEnabled = !webhookEnabled)}
             >
+              {t('enable_webhook')}
+            </button>
             <button
               type="button"
               class="chip"
               class:on={ntfyEnabled}
-              onclick={() => (ntfyEnabled = !ntfyEnabled)}>{t('enable_ntfy')}</button
+              onclick={() => (ntfyEnabled = !ntfyEnabled)}
             >
+              {t('enable_ntfy')}
+            </button>
             <button
               type="button"
               class="chip"
               class:on={gotifyEnabled}
-              onclick={() => (gotifyEnabled = !gotifyEnabled)}>{t('enable_gotify')}</button
+              onclick={() => (gotifyEnabled = !gotifyEnabled)}
             >
+              {t('enable_gotify')}
+            </button>
           </div>
         </div>
       </div>
@@ -1057,8 +1087,10 @@
                 type="button"
                 class="chip"
                 class:on={staleHours === preset.hours}
-                onclick={() => (staleHours = preset.hours)}>{t(preset.key)}</button
+                onclick={() => (staleHours = preset.hours)}
               >
+                {t(preset.key)}
+              </button>
             {/each}
           </div>
           <label class="inline">
@@ -1169,15 +1201,23 @@
       <p class="preview-empty">{t('preview_empty')}</p>
     {:else if panelOpen}
       <div class="week-nav">
-        <button type="button" class="button button-secondary button-sm" onclick={() => weekOffset--}
-          >‹ {t('prev_week')}</button
+        <button
+          type="button"
+          class="button button-secondary button-sm"
+          onclick={() => weekOffset--}
         >
-        <span class="week-label"
-          >{tf('this_week', { date: currentWeekStart.toLocaleDateString(lang) })}</span
+          ‹ {t('prev_week')}
+        </button>
+        <span class="week-label">
+          {tf('this_week', { date: currentWeekStart.toLocaleDateString(lang) })}
+        </span>
+        <button
+          type="button"
+          class="button button-secondary button-sm"
+          onclick={() => weekOffset++}
         >
-        <button type="button" class="button button-secondary button-sm" onclick={() => weekOffset++}
-          >{t('next_week')} ›</button
-        >
+          {t('next_week')} ›
+        </button>
       </div>
 
       <div class="diff">

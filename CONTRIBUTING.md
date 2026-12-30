@@ -11,7 +11,7 @@ pull-request template. PRs without an accepted CLA will not be merged.
 
 ## Development setup
 
-**Prerequisites:** Go 1.25+, Node.js 20+, Docker (optional, for image builds).
+**Prerequisites:** Go 1.26+, Node.js 22.17+, Docker (optional, for image builds).
 
 ```bash
 # 1. Backend deps

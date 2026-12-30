@@ -171,6 +171,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- All dependencies are on their current releases: Go 1.27 for builds (1.26 minimum),
+  go-webdav 0.8, go-oidc 3.22, go-jose 4.1.9 (fixes three known vulnerabilities),
+  SQLite 1.64; SvelteKit 3, Vite 8, Vitest 5, ESLint 10 and TypeScript 6 (npm audit is
+  clean). The image is built with Node 26 and runs on Alpine 3.25.
 - The Docker image now embeds the commit SHA as its version (branch builds), so the
   footer can compare the running build against the latest commit.
 - `TIDYDAV_BACKGROUND_ANIMATION` (default `true`) toggles the animated wallpaper;

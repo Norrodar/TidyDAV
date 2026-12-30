@@ -73,7 +73,7 @@ func (c *CardDAVCollection) Put(ctx context.Context, item Item) (Item, error) {
 	if !strings.HasPrefix(path, "/") {
 		path = strings.TrimRight(c.path, "/") + "/" + path
 	}
-	obj, err := c.client.PutAddressObject(ctx, path, card)
+	obj, err := c.client.PutAddressObject(ctx, path, card, nil)
 	if err != nil {
 		return Item{}, fmt.Errorf("dav: put %s: %w", path, err)
 	}
@@ -86,7 +86,7 @@ func (c *CardDAVCollection) Put(ctx context.Context, item Item) (Item, error) {
 
 // Delete removes an address object.
 func (c *CardDAVCollection) Delete(ctx context.Context, href string) error {
-	if err := c.client.RemoveAll(ctx, href); err != nil {
+	if err := c.client.RemoveAll(ctx, href, nil); err != nil {
 		return fmt.Errorf("dav: delete %s: %w", href, err)
 	}
 	return nil

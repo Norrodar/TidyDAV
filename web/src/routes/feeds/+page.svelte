@@ -49,12 +49,12 @@
 
   // Show what the calendar will display next: upcoming events first, capped.
   function upcoming(events: EventSummary[]): EventSummary[] {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, never rendered
+    const today = new Date().setHours(0, 0, 0, 0);
     const future = events.filter((e) => {
       if (!e.start) return true;
       const d = new Date(e.start);
-      return isNaN(d.getTime()) || d >= today;
+      return isNaN(d.getTime()) || d.getTime() >= today;
     });
     return (future.length ? future : events).slice(0, PREVIEW_LIMIT);
   }
@@ -183,9 +183,9 @@
               {feed.name}
             </h2>
             <div class="share-line">
-              <code class="url" id={`url-${feed.id}`}
-                >{revealed[feed.id] ? feed.icsUrl : maskIcsUrl(feed.icsUrl)}</code
-              >
+              <code class="url" id={`url-${feed.id}`}>
+                {revealed[feed.id] ? feed.icsUrl : maskIcsUrl(feed.icsUrl)}
+              </code>
               <button
                 class="linklike"
                 aria-expanded={!!revealed[feed.id]}
@@ -224,8 +224,10 @@
               class="button button-secondary"
               href={webcalUrl(feed.icsUrl)}
               rel="noopener"
-              title={t('subscribe_hint')}>{t('subscribe')}</a
+              title={t('subscribe_hint')}
             >
+              {t('subscribe')}
+            </a>
             <button class="button button-secondary" onclick={() => togglePreview(feed)}>
               {previews[feed.id] ? t('hide_preview') : t('preview')}
             </button>
@@ -233,9 +235,9 @@
               {copied === feed.icsUrl ? t('copied') : t('copy_url')}
             </button>
             <a class="button button-secondary" href={`/feeds/${feed.id}`}>{t('edit')}</a>
-            <button class="button button-secondary danger" onclick={() => remove(feed)}
-              >{t('delete')}</button
-            >
+            <button class="button button-secondary danger" onclick={() => remove(feed)}>
+              {t('delete')}
+            </button>
           </div>
         </div>
 

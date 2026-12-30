@@ -170,9 +170,9 @@
             </div>
             <div class="run">
               <span class="last-run">{t('last_run')}: {formatLastRun(job.lastRunAt)}</span>
-              {#if job.lastStatus}<span class={statusClass(job.lastStatus)} title={statusHint(job)}
-                  >{job.lastStatus}</span
-                >{/if}
+              {#if job.lastStatus}<span class={statusClass(job.lastStatus)} title={statusHint(job)}>
+                  {job.lastStatus}
+                </span>{/if}
             </div>
           </div>
           <div class="row-actions">
@@ -192,9 +192,9 @@
               </button>
             {/if}
             <a class="button button-secondary" href={`/sync/${job.id}`}>{t('edit')}</a>
-            <button class="button button-secondary danger" onclick={() => remove(job)}
-              >{t('delete')}</button
-            >
+            <button class="button button-secondary danger" onclick={() => remove(job)}>
+              {t('delete')}
+            </button>
           </div>
         </div>
 

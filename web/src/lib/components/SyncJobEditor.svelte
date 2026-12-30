@@ -282,8 +282,10 @@
               onclick={() => {
                 weekOffset--;
                 runPreview();
-              }}>‹ {t('prev_week')}</button
+              }}
             >
+              ‹ {t('prev_week')}
+            </button>
             <span class="week-label">{tf('this_week', { date: weekLabel })}</span>
             <button
               type="button"
@@ -291,8 +293,10 @@
               onclick={() => {
                 weekOffset++;
                 runPreview();
-              }}>{t('next_week')} ›</button
+              }}
             >
+              {t('next_week')} ›
+            </button>
           </div>
         {/if}
         <div class="three">
@@ -344,9 +348,9 @@
           disabled={!enabled}
         />
       </label>
-      <span class="status"
-        >{enabled ? tf('status_every', { n: intervalMinutes }) : t('status_one_time')}</span
-      >
+      <span class="status">
+        {enabled ? tf('status_every', { n: intervalMinutes }) : t('status_one_time')}
+      </span>
     </div>
   </section>
 

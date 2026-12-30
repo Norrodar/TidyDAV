@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { api, ApiError, type Feed } from '$lib/api';
   import FeedEditor from '$lib/components/FeedEditor.svelte';
@@ -10,7 +10,7 @@
   let error = $state<string | null>(null);
 
   onMount(async () => {
-    const id = $page.params.id;
+    const id = page.params.id;
     if (!id) {
       error = t('load_failed');
       return;

@@ -26,9 +26,9 @@
     <div class="dialog" role="dialog" aria-modal="true" use:focusDialog>
       <p class="message">{confirmDialog.message}</p>
       <div class="actions">
-        <button class="button button-secondary" onclick={() => confirmDialog.cancel()}
-          >{t('cancel')}</button
-        >
+        <button class="button button-secondary" onclick={() => confirmDialog.cancel()}>
+          {t('cancel')}
+        </button>
         <button class="button danger" onclick={() => confirmDialog.confirm()}>
           {confirmDialog.confirmLabel}
         </button>

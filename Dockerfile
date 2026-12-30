@@ -1,16 +1,16 @@
 # syntax=docker/dockerfile:1
 
 # ── Stage 1: build the SvelteKit frontend ────────────────────────────────────
-FROM node:22-alpine AS frontend
+FROM node:26-alpine AS frontend
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
-# Writes the static SPA to /src/internal/ui/dist (see web/svelte.config.js).
+# Writes the static SPA to /src/internal/ui/dist (see web/vite.config.ts).
 RUN npm run build
 
 # ── Stage 2: build the Go binary (CGO disabled, static) ──────────────────────
-FROM golang:1.25-alpine AS backend
+FROM golang:1.27-alpine AS backend
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -23,7 +23,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
     -o /out/tidydav ./cmd/tidydav
 
 # ── Stage 3: minimal runtime ─────────────────────────────────────────────────
-FROM alpine:3.20
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates tzdata su-exec
 COPY --from=backend /out/tidydav /tidydav
 COPY deploy/entrypoint.sh /entrypoint.sh

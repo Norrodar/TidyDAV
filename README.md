@@ -5,7 +5,7 @@
 **Self-hosted CalDAV/CardDAV proxy, ICS transformer and DAV sync — in a single lightweight container.**
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Go Version](https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Go Version](https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white)](web/)
 [![CGO](https://img.shields.io/badge/CGO-disabled-success)](Dockerfile)
 [![Status](https://img.shields.io/badge/status-pre--release-orange)](CHANGELOG.md)

@@ -1,6 +1,6 @@
 // Package ui embeds the built SvelteKit single-page app and serves it.
 //
-// The frontend is built into ./dist by `npm run build` (see web/svelte.config.js)
+// The frontend is built into ./dist by `npm run build` (see web/vite.config.ts)
 // and embedded here with the `all:` prefix so that underscore-prefixed files such
 // as _app/ are included. A placeholder dist/index.html is kept in version control
 // so the package builds without a prior frontend build.

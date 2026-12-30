@@ -44,11 +44,11 @@
   <div class="card">
     <table>
       <thead>
-        <tr
-          ><th>{t('audit_time')}</th><th>{t('audit_user')}</th><th>{t('audit_action')}</th><th
-            >{t('audit_target')}</th
-          ><th>{t('audit_detail')}</th></tr
-        >
+        <tr>
+          <th>{t('audit_time')}</th><th>{t('audit_user')}</th><th>{t('audit_action')}</th><th>
+            {t('audit_target')}
+          </th><th>{t('audit_detail')}</th>
+        </tr>
       </thead>
       <tbody>
         {#each entries as entry (entry.id)}

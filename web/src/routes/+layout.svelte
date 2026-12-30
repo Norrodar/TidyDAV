@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import '$lib/styles/global.css';
   import { api } from '$lib/api';
@@ -67,7 +67,7 @@
   // Central auth guard.
   $effect(() => {
     if (session.loading || session.unreachable) return;
-    const path = $page.url.pathname;
+    const path = page.url.pathname;
     const isProtected =
       path.startsWith('/feeds') || path.startsWith('/sync') || path.startsWith('/audit');
     if (isProtected && !session.authenticated) {
@@ -108,12 +108,14 @@
       <div class="wm-row big">
         <div class="wm-track" style="--dur:2400s">
           <div class="wm-group">
-            {#each wmWords as _w}<span class="wm-word">Tidy<span class="dav">DAV</span></span
-              >{/each}
+            {#each wmWords as _w, i (i)}<span class="wm-word">
+                Tidy<span class="dav">DAV</span>
+              </span>{/each}
           </div>
           <div class="wm-group">
-            {#each wmWords as _w}<span class="wm-word">Tidy<span class="dav">DAV</span></span
-              >{/each}
+            {#each wmWords as _w, i (i)}<span class="wm-word">
+                Tidy<span class="dav">DAV</span>
+              </span>{/each}
           </div>
         </div>
       </div>
@@ -121,12 +123,14 @@
       <div class="wm-row small reverse">
         <div class="wm-track" style="--dur:1700s">
           <div class="wm-group">
-            {#each wmWords as _w}<span class="wm-word">Tidy<span class="dav">DAV</span></span
-              >{/each}
+            {#each wmWords as _w, i (i)}<span class="wm-word">
+                Tidy<span class="dav">DAV</span>
+              </span>{/each}
           </div>
           <div class="wm-group">
-            {#each wmWords as _w}<span class="wm-word">Tidy<span class="dav">DAV</span></span
-              >{/each}
+            {#each wmWords as _w, i (i)}<span class="wm-word">
+                Tidy<span class="dav">DAV</span>
+              </span>{/each}
           </div>
         </div>
       </div>
