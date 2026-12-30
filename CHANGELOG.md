@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TIDYDAV_PRIVATE_HOSTS`: named servers that stay reachable on private addresses while
+  `TIDYDAV_ALLOW_PRIVATE_TARGETS=false` keeps everything else on the network off-limits.
+- With private targets disallowed, all resolved addresses of a server are tried instead of
+  only the first, so IPv6 records no longer break hosts without IPv6.
+- Docker build argument `RUN_TESTS=1` runs the Go and frontend tests during the image build.
 - Initial project scaffold: Go backend skeleton, embedded SvelteKit frontend, SQLite
   store with migrations, configuration system and authentication groundwork.
 - ICS transform pipeline (`internal/ics`, `internal/pipeline`) over go-ical: parse/

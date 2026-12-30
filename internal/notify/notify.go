@@ -30,11 +30,11 @@ type Notifier interface {
 	Kind() string
 }
 
-// newClient builds the HTTP client used for notification delivery. allowPrivate
+// newClient builds the HTTP client used for notification delivery. policy
 // mirrors TIDYDAV_ALLOW_PRIVATE_TARGETS: notification URLs are user-supplied
 // and are therefore an SSRF vector like feed sources.
-func newClient(allowPrivate bool) *http.Client {
-	return outbound.Client(10*time.Second, allowPrivate)
+func newClient(policy outbound.Policy) *http.Client {
+	return outbound.Client(10*time.Second, policy)
 }
 
 func post(ctx context.Context, client *http.Client, url, contentType string, body []byte, headers map[string]string) error {
@@ -91,8 +91,8 @@ type WebhookNotifier struct {
 }
 
 // NewWebhookNotifier creates a webhook notifier.
-func NewWebhookNotifier(url string, allowPrivate bool) *WebhookNotifier {
-	return &WebhookNotifier{url: url, client: newClient(allowPrivate)}
+func NewWebhookNotifier(url string, policy outbound.Policy) *WebhookNotifier {
+	return &WebhookNotifier{url: url, client: newClient(policy)}
 }
 
 // Kind implements Notifier.
@@ -116,8 +116,8 @@ type NtfyNotifier struct {
 }
 
 // NewNtfyNotifier creates an ntfy notifier for server (e.g. https://ntfy.sh) and topic.
-func NewNtfyNotifier(server, topic string, allowPrivate bool) *NtfyNotifier {
-	return &NtfyNotifier{url: strings.TrimRight(server, "/") + "/" + topic, client: newClient(allowPrivate)}
+func NewNtfyNotifier(server, topic string, policy outbound.Policy) *NtfyNotifier {
+	return &NtfyNotifier{url: strings.TrimRight(server, "/") + "/" + topic, client: newClient(policy)}
 }
 
 // Kind implements Notifier.
@@ -137,8 +137,8 @@ type GotifyNotifier struct {
 }
 
 // NewGotifyNotifier creates a Gotify notifier for server and application token.
-func NewGotifyNotifier(server, token string, allowPrivate bool) *GotifyNotifier {
-	return &GotifyNotifier{url: strings.TrimRight(server, "/") + "/message?token=" + token, client: newClient(allowPrivate)}
+func NewGotifyNotifier(server, token string, policy outbound.Policy) *GotifyNotifier {
+	return &GotifyNotifier{url: strings.TrimRight(server, "/") + "/message?token=" + token, client: newClient(policy)}
 }
 
 // Kind implements Notifier.
@@ -204,16 +204,16 @@ type Config struct {
 }
 
 // NewFromConfig builds a dispatcher from configuration.
-func NewFromConfig(cfg Config, log *slog.Logger, allowPrivate bool) *Dispatcher {
+func NewFromConfig(cfg Config, log *slog.Logger, policy outbound.Policy) *Dispatcher {
 	d := NewDispatcher(log)
 	if cfg.WebhookURL != "" {
-		d.Add(NewWebhookNotifier(cfg.WebhookURL, allowPrivate))
+		d.Add(NewWebhookNotifier(cfg.WebhookURL, policy))
 	}
 	if cfg.NtfyServer != "" && cfg.NtfyTopic != "" {
-		d.Add(NewNtfyNotifier(cfg.NtfyServer, cfg.NtfyTopic, allowPrivate))
+		d.Add(NewNtfyNotifier(cfg.NtfyServer, cfg.NtfyTopic, policy))
 	}
 	if cfg.GotifyServer != "" && cfg.GotifyToken != "" {
-		d.Add(NewGotifyNotifier(cfg.GotifyServer, cfg.GotifyToken, allowPrivate))
+		d.Add(NewGotifyNotifier(cfg.GotifyServer, cfg.GotifyToken, policy))
 	}
 	return d
 }
@@ -273,6 +273,6 @@ func (f FeedNotifications) Triggered(ruleType string) bool {
 }
 
 // Dispatcher builds a dispatcher for this feed's configured targets.
-func (f FeedNotifications) Dispatcher(log *slog.Logger, allowPrivate bool) *Dispatcher {
-	return NewFromConfig(f.config(), log, allowPrivate)
+func (f FeedNotifications) Dispatcher(log *slog.Logger, policy outbound.Policy) *Dispatcher {
+	return NewFromConfig(f.config(), log, policy)
 }

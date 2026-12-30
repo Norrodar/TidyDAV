@@ -45,7 +45,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, version stri
 		return nil, fmt.Errorf("init auth: %w", err)
 	}
 
-	feedSvc := feed.NewService(proxy.NewFetcher(st, log, cfg.AllowPrivateTargets), log)
+	feedSvc := feed.NewService(proxy.NewFetcher(st, log, cfg.Outbound()), log)
 
 	return &App{
 		Config:  cfg,
@@ -54,7 +54,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, version stri
 		Auth:    authSvc,
 		Feed:    feedSvc,
 		Audit:   audit.New(st, log),
-		Sync:    davsync.New(st, log, cfg.AllowPrivateTargets),
+		Sync:    davsync.New(st, log, cfg.Outbound()),
 		Version: version,
 	}, nil
 }

@@ -86,7 +86,7 @@ func run() error {
 			return nil
 		},
 	})
-	notif := notifier.New(a.Store, a.Feed, log, cfg.AllowPrivateTargets)
+	notif := notifier.New(a.Store, a.Feed, log, cfg.Outbound())
 	sched.Add(scheduler.Job{Name: "notifications", Interval: cfg.NotifyInterval, Run: notif.Run})
 	sched.Add(scheduler.Job{Name: "dav-sync", Interval: cfg.SyncTick, Run: a.Sync.Run})
 	sched.Start(ctx)

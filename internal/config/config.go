@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 )
 
 // AccessMode controls who may use the instance.
@@ -49,6 +51,9 @@ type Config struct {
 	// link-local addresses. Default true (self-hosted internal calendars); set
 	// false on multi-user/public instances to mitigate SSRF.
 	AllowPrivateTargets bool
+	// PrivateHosts are "host:port" destinations that stay reachable on private
+	// addresses even when AllowPrivateTargets is false.
+	PrivateHosts []string
 
 	// NotifyInterval is how often the background notifier evaluates feeds.
 	NotifyInterval time.Duration
@@ -65,6 +70,11 @@ type Config struct {
 
 	OIDC OIDCConfig
 	SMTP SMTPConfig
+}
+
+// Outbound returns the policy for requests to user-configured servers.
+func (c *Config) Outbound() outbound.Policy {
+	return outbound.Policy{AllowPrivate: c.AllowPrivateTargets, PrivateHosts: c.PrivateHosts}
 }
 
 // OIDCConfig holds optional OpenID Connect settings.
@@ -158,6 +168,11 @@ func Load() (*Config, error) {
 			From:       os.Getenv("TIDYDAV_SMTP_FROM"),
 			Encryption: SMTPEncryption(strings.ToLower(envDefault("TIDYDAV_SMTP_ENCRYPTION", string(SMTPStartTLS)))),
 		},
+	}
+
+	cfg.PrivateHosts, err = outbound.ParsePrivateHosts(envComma("TIDYDAV_PRIVATE_HOSTS"))
+	if err != nil {
+		return nil, fmt.Errorf("TIDYDAV_PRIVATE_HOSTS: %w", err)
 	}
 
 	if err := cfg.validate(); err != nil {

@@ -57,21 +57,21 @@ type Fetcher struct {
 	now    func() time.Time
 }
 
-// NewFetcher creates a Fetcher backed by cache. When allowPrivate is false the
+// NewFetcher creates a Fetcher backed by cache. When the policy forbids private targets the
 // HTTP client refuses to connect to loopback, private and link-local addresses
 // (SSRF hardening for multi-user / public instances); self-hosted instances that
 // proxy calendars on a private network should leave it true.
-func NewFetcher(cache Cache, log *slog.Logger, allowPrivate bool) *Fetcher {
+func NewFetcher(cache Cache, log *slog.Logger, policy outbound.Policy) *Fetcher {
 	return &Fetcher{
-		client: buildClient(allowPrivate),
+		client: buildClient(policy),
 		cache:  cache,
 		log:    log,
 		now:    time.Now,
 	}
 }
 
-func buildClient(allowPrivate bool) *http.Client {
-	return outbound.Client(30*time.Second, allowPrivate)
+func buildClient(policy outbound.Policy) *http.Client {
+	return outbound.Client(30*time.Second, policy)
 }
 
 // Fetch is FetchAuth without upstream credentials.

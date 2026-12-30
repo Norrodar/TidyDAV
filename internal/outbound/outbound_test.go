@@ -59,7 +59,7 @@ func TestClientHonoursPrivateTargetPolicy(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	permissive := Client(5*time.Second, true)
+	permissive := Client(5*time.Second, Policy{AllowPrivate: true})
 	resp, err := permissive.Get(srv.URL)
 	if err != nil {
 		t.Fatalf("permissive client: %v", err)
@@ -70,7 +70,7 @@ func TestClientHonoursPrivateTargetPolicy(t *testing.T) {
 	}
 
 	reached = false
-	strict := Client(5*time.Second, false)
+	strict := Client(5*time.Second, Policy{})
 	if resp, err := strict.Get(srv.URL); err == nil {
 		_ = resp.Body.Close()
 		t.Fatal("strict client connected to a loopback address")
@@ -81,10 +81,10 @@ func TestClientHonoursPrivateTargetPolicy(t *testing.T) {
 }
 
 func TestClientTimeoutIsApplied(t *testing.T) {
-	if got := Client(7*time.Second, true).Timeout; got != 7*time.Second {
+	if got := Client(7*time.Second, Policy{AllowPrivate: true}).Timeout; got != 7*time.Second {
 		t.Errorf("timeout = %v, want 7s", got)
 	}
-	if got := Client(7*time.Second, false).Timeout; got != 7*time.Second {
+	if got := Client(7*time.Second, Policy{}).Timeout; got != 7*time.Second {
 		t.Errorf("hardened timeout = %v, want 7s", got)
 	}
 }
@@ -129,5 +129,50 @@ func TestRedactError(t *testing.T) {
 	}
 	if RedactError(nil, raw) != nil {
 		t.Error("RedactError(nil) is not nil")
+	}
+}
+
+// A listed host:port stays reachable on a private address; any other port on the
+// same host, and any other name for the same address, is still refused.
+func TestClientPrivateHosts(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	listed, other := httptest.NewServer(ok), httptest.NewServer(ok)
+	defer listed.Close()
+	defer other.Close()
+
+	_, port, _ := net.SplitHostPort(listed.Listener.Addr().String())
+	_, otherPort, _ := net.SplitHostPort(other.Listener.Addr().String())
+	hosts, err := ParsePrivateHosts([]string{"LOCALHOST:" + port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := Client(5*time.Second, Policy{PrivateHosts: hosts})
+
+	resp, err := client.Get("http://localhost:" + port)
+	if err != nil {
+		t.Fatalf("listed host refused: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	for _, target := range []string{"http://localhost:" + otherPort, "http://127.0.0.1:" + port} {
+		if resp, err := client.Get(target); err == nil {
+			_ = resp.Body.Close()
+			t.Errorf("%s was reachable, want refused", target)
+		}
+	}
+}
+
+func TestParsePrivateHosts(t *testing.T) {
+	got, err := ParsePrivateHosts([]string{"Cloud.example.com", "ntfy.example.com:8443"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != "cloud.example.com:443" || got[1] != "ntfy.example.com:8443" {
+		t.Errorf("got %v", got)
+	}
+	for _, bad := range []string{"https://cloud.example.com", "host:0", "host:99999", "host:", ":443", "a/b", "*.example.com"} {
+		if hosts, err := ParsePrivateHosts([]string{bad}); err == nil {
+			t.Errorf("%q accepted as %v", bad, hosts)
+		}
 	}
 }

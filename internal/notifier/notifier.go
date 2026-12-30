@@ -13,6 +13,7 @@ import (
 
 	"github.com/Norrodar/TidyDAV/internal/feed"
 	"github.com/Norrodar/TidyDAV/internal/notify"
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 	"github.com/Norrodar/TidyDAV/internal/pipeline"
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
@@ -29,17 +30,17 @@ const (
 
 // Notifier dispatches feed notifications.
 type Notifier struct {
-	store        *store.Store
-	feeds        *feed.Service
-	log          *slog.Logger
-	allowPrivate bool
-	now          func() time.Time
+	store  *store.Store
+	feeds  *feed.Service
+	log    *slog.Logger
+	policy outbound.Policy
+	now    func() time.Time
 }
 
-// New creates a Notifier. allowPrivate mirrors TIDYDAV_ALLOW_PRIVATE_TARGETS
+// New creates a Notifier. policy mirrors TIDYDAV_ALLOW_PRIVATE_TARGETS/_PRIVATE_HOSTS
 // and gates whether notification targets may resolve to non-public addresses.
-func New(st *store.Store, feeds *feed.Service, log *slog.Logger, allowPrivate bool) *Notifier {
-	return &Notifier{store: st, feeds: feeds, log: log, allowPrivate: allowPrivate, now: time.Now}
+func New(st *store.Store, feeds *feed.Service, log *slog.Logger, policy outbound.Policy) *Notifier {
+	return &Notifier{store: st, feeds: feeds, log: log, policy: policy, now: time.Now}
 }
 
 // Run evaluates every feed's notification triggers and dispatches notifications
@@ -73,7 +74,7 @@ func (n *Notifier) runFeed(ctx context.Context, f *store.Feed) {
 		return
 	}
 
-	disp := cfg.Dispatcher(n.log, n.allowPrivate)
+	disp := cfg.Dispatcher(n.log, n.policy)
 	if cfg.Enabled() {
 		n.runMatches(ctx, f, cfg, disp)
 	}

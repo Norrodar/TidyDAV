@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Norrodar/TidyDAV/internal/dav"
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
 
@@ -287,7 +288,7 @@ func (s *Server) handleSyncPreview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	a, b, err := buildPreviewCollections(req.Kind, req.AURL, req.AUsername, aPass, req.BURL, req.BUsername, bPass, s.app.Config.AllowPrivateTargets)
+	a, b, err := buildPreviewCollections(req.Kind, req.AURL, req.AUsername, aPass, req.BURL, req.BUsername, bPass, s.app.Config.Outbound())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -336,7 +337,7 @@ func (s *Server) handlePreviewSavedSyncJob(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	a, b, err := buildPreviewCollections(job.Kind, job.AURL, job.AUsername, job.APassword, job.BURL, job.BUsername, job.BPassword, s.app.Config.AllowPrivateTargets)
+	a, b, err := buildPreviewCollections(job.Kind, job.AURL, job.AUsername, job.APassword, job.BURL, job.BUsername, job.BPassword, s.app.Config.Outbound())
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -350,23 +351,23 @@ func (s *Server) handlePreviewSavedSyncJob(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, syncPreviewResponse{A: aOut, B: bOut, Merged: merged})
 }
 
-func buildPreviewCollections(kind, aURL, aUser, aPass, bURL, bUser, bPass string, allowPrivate bool) (dav.Collection, dav.Collection, error) {
+func buildPreviewCollections(kind, aURL, aUser, aPass, bURL, bUser, bPass string, policy outbound.Policy) (dav.Collection, dav.Collection, error) {
 	if kind == "carddav" {
-		a, err := dav.NewCardDAVCollection(strings.TrimSpace(aURL), aUser, aPass, allowPrivate)
+		a, err := dav.NewCardDAVCollection(strings.TrimSpace(aURL), aUser, aPass, policy)
 		if err != nil {
 			return nil, nil, err
 		}
-		b, err := dav.NewCardDAVCollection(strings.TrimSpace(bURL), bUser, bPass, allowPrivate)
+		b, err := dav.NewCardDAVCollection(strings.TrimSpace(bURL), bUser, bPass, policy)
 		if err != nil {
 			return nil, nil, err
 		}
 		return a, b, nil
 	}
-	a, err := dav.NewCalDAVCollection(strings.TrimSpace(aURL), aUser, aPass, allowPrivate)
+	a, err := dav.NewCalDAVCollection(strings.TrimSpace(aURL), aUser, aPass, policy)
 	if err != nil {
 		return nil, nil, err
 	}
-	b, err := dav.NewCalDAVCollection(strings.TrimSpace(bURL), bUser, bPass, allowPrivate)
+	b, err := dav.NewCalDAVCollection(strings.TrimSpace(bURL), bUser, bPass, policy)
 	if err != nil {
 		return nil, nil, err
 	}

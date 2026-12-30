@@ -13,6 +13,7 @@ import (
 
 	"github.com/Norrodar/TidyDAV/internal/feed"
 	"github.com/Norrodar/TidyDAV/internal/notify"
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 	"github.com/Norrodar/TidyDAV/internal/proxy"
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
@@ -69,8 +70,8 @@ func TestNotifierDispatchesOncePerEvent(t *testing.T) {
 		t.Fatalf("CreateFeed: %v", err)
 	}
 
-	feeds := feed.NewService(proxy.NewFetcher(st, logger(), true), logger())
-	n := New(st, feeds, logger(), true)
+	feeds := feed.NewService(proxy.NewFetcher(st, logger(), outbound.Policy{AllowPrivate: true}), logger())
+	n := New(st, feeds, logger(), outbound.Policy{AllowPrivate: true})
 
 	if err := n.Run(ctx); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -105,8 +106,8 @@ func TestNotifierSkipsDisabledFeeds(t *testing.T) {
 		t.Fatalf("CreateFeed: %v", err)
 	}
 
-	feeds := feed.NewService(proxy.NewFetcher(st, logger(), true), logger())
-	if err := New(st, feeds, logger(), true).Run(ctx); err != nil {
+	feeds := feed.NewService(proxy.NewFetcher(st, logger(), outbound.Policy{AllowPrivate: true}), logger())
+	if err := New(st, feeds, logger(), outbound.Policy{AllowPrivate: true}).Run(ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 }

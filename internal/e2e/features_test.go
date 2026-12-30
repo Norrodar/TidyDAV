@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Norrodar/TidyDAV/internal/notifier"
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 )
 
 type previewResult struct {
@@ -372,7 +373,7 @@ func TestSourceOutageAlertAndRecovery(t *testing.T) {
 		"notifications": map[string]any{"webhookUrl": alerts.URL, "sourceStaleHours": 1},
 	})
 
-	n := notifier.New(in.app.Store, in.app.Feed, in.app.Log, true)
+	n := notifier.New(in.app.Store, in.app.Feed, in.app.Log, outbound.Policy{AllowPrivate: true})
 	ctx := context.Background()
 
 	// Nothing has ever been fetched: that is an outage, announced exactly once.

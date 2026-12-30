@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Norrodar/TidyDAV/internal/dav"
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
 
@@ -21,18 +22,18 @@ var ErrAlreadyRunning = errors.New("davsync: job is already running")
 
 // Runner executes due sync jobs.
 type Runner struct {
-	store        *store.Store
-	log          *slog.Logger
-	allowPrivate bool
+	store  *store.Store
+	log    *slog.Logger
+	policy outbound.Policy
 
 	mu      sync.Mutex
 	running map[string]bool
 }
 
-// New creates a Runner. allowPrivate mirrors TIDYDAV_ALLOW_PRIVATE_TARGETS and
+// New creates a Runner. policy mirrors TIDYDAV_ALLOW_PRIVATE_TARGETS/_PRIVATE_HOSTS and
 // gates whether DAV endpoints may resolve to non-public addresses.
-func New(st *store.Store, log *slog.Logger, allowPrivate bool) *Runner {
-	return &Runner{store: st, log: log, allowPrivate: allowPrivate, running: map[string]bool{}}
+func New(st *store.Store, log *slog.Logger, policy outbound.Policy) *Runner {
+	return &Runner{store: st, log: log, policy: policy, running: map[string]bool{}}
 }
 
 // acquire marks a job as running, reporting false if it already was. Without
@@ -115,7 +116,7 @@ func (r *Runner) runJob(ctx context.Context, job *store.SyncJob) {
 }
 
 func (r *Runner) runLocked(ctx context.Context, job *store.SyncJob) {
-	a, b, opts, err := buildSync(job, r.allowPrivate)
+	a, b, opts, err := buildSync(job, r.policy)
 	if err != nil {
 		r.finish(ctx, job, nil, "config error: "+err.Error())
 		return
@@ -168,7 +169,7 @@ func (r *Runner) finish(ctx context.Context, job *store.SyncJob, state *dav.Stat
 }
 
 // buildSync resolves a job into two collections and sync options.
-func buildSync(job *store.SyncJob, allowPrivate bool) (dav.Collection, dav.Collection, dav.Options, error) {
+func buildSync(job *store.SyncJob, policy outbound.Policy) (dav.Collection, dav.Collection, dav.Options, error) {
 	var opts dav.Options
 	switch dav.Direction(job.Direction) {
 	case dav.AToB, dav.BToA, dav.Bidirectional:
@@ -191,18 +192,18 @@ func buildSync(job *store.SyncJob, allowPrivate bool) (dav.Collection, dav.Colle
 		if opts.WindowStart, opts.WindowEnd, err = dav.ParseWindow(job.WindowStart, job.WindowEnd); err != nil {
 			return nil, nil, opts, err
 		}
-		if a, err = dav.NewCalDAVCollection(job.AURL, job.AUsername, job.APassword, allowPrivate); err != nil {
+		if a, err = dav.NewCalDAVCollection(job.AURL, job.AUsername, job.APassword, policy); err != nil {
 			return nil, nil, opts, err
 		}
-		if b, err = dav.NewCalDAVCollection(job.BURL, job.BUsername, job.BPassword, allowPrivate); err != nil {
+		if b, err = dav.NewCalDAVCollection(job.BURL, job.BUsername, job.BPassword, policy); err != nil {
 			return nil, nil, opts, err
 		}
 	case "carddav":
 		opts.UID, opts.Modified, opts.HrefSuffix = dav.ContactUID, dav.ContactModified, ".vcf"
-		if a, err = dav.NewCardDAVCollection(job.AURL, job.AUsername, job.APassword, allowPrivate); err != nil {
+		if a, err = dav.NewCardDAVCollection(job.AURL, job.AUsername, job.APassword, policy); err != nil {
 			return nil, nil, opts, err
 		}
-		if b, err = dav.NewCardDAVCollection(job.BURL, job.BUsername, job.BPassword, allowPrivate); err != nil {
+		if b, err = dav.NewCardDAVCollection(job.BURL, job.BUsername, job.BPassword, policy); err != nil {
 			return nil, nil, opts, err
 		}
 	default:

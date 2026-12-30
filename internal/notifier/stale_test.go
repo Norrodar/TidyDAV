@@ -13,6 +13,7 @@ import (
 
 	"github.com/Norrodar/TidyDAV/internal/feed"
 	"github.com/Norrodar/TidyDAV/internal/notify"
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 	"github.com/Norrodar/TidyDAV/internal/proxy"
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
@@ -97,8 +98,8 @@ func fetchedAt(t *testing.T, st *store.Store, url string, when time.Time) {
 
 // newAt builds a notifier reading a fake clock.
 func newAt(st *store.Store, clock *time.Time) *Notifier {
-	feeds := feed.NewService(proxy.NewFetcher(st, logger(), true), logger())
-	n := New(st, feeds, logger(), true)
+	feeds := feed.NewService(proxy.NewFetcher(st, logger(), outbound.Policy{AllowPrivate: true}), logger())
+	n := New(st, feeds, logger(), outbound.Policy{AllowPrivate: true})
 	n.now = func() time.Time { return *clock }
 	return n
 }

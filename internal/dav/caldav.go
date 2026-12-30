@@ -17,11 +17,11 @@ import (
 )
 
 // davHTTPClient builds an HTTP client with a timeout (so a hung server cannot
-// block the sync runner), optionally adding HTTP Basic Auth. allowPrivate
+// block the sync runner), optionally adding HTTP Basic Auth. policy
 // mirrors TIDYDAV_ALLOW_PRIVATE_TARGETS: when false, non-public destinations
 // are refused (a DAV endpoint is user-supplied, so it is an SSRF vector too).
-func davHTTPClient(username, password string, allowPrivate bool) webdav.HTTPClient {
-	base := outbound.Client(60*time.Second, allowPrivate)
+func davHTTPClient(username, password string, policy outbound.Policy) webdav.HTTPClient {
+	base := outbound.Client(60*time.Second, policy)
 	if username != "" {
 		return conditionalClient{webdav.HTTPClientWithBasicAuth(base, username, password)}
 	}
@@ -59,8 +59,8 @@ type CalDAVCollection struct {
 
 // NewCalDAVCollection connects to the CalDAV calendar at endpoint (the calendar
 // collection URL), optionally authenticating with HTTP Basic Auth.
-func NewCalDAVCollection(endpoint, username, password string, allowPrivate bool) (*CalDAVCollection, error) {
-	client, err := caldav.NewClient(davHTTPClient(username, password, allowPrivate), endpoint)
+func NewCalDAVCollection(endpoint, username, password string, policy outbound.Policy) (*CalDAVCollection, error) {
+	client, err := caldav.NewClient(davHTTPClient(username, password, policy), endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("dav: caldav client: %w", err)
 	}

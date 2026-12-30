@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
 
@@ -56,7 +57,7 @@ func TestCacheIsScopedToCredentials(t *testing.T) {
 	defer srv.Close()
 
 	cache := newFakeCache()
-	f := NewFetcher(cache, testLogger(), true)
+	f := NewFetcher(cache, testLogger(), outbound.Policy{AllowPrivate: true})
 	ctx := context.Background()
 
 	// The owner populates the cache.
@@ -96,7 +97,7 @@ func TestFetchFreshCacheSkipsUpstream(t *testing.T) {
 	cache := newFakeCache()
 	cache.m[srv.URL] = &store.CachedFeed{URL: srv.URL, Body: []byte("CACHED"), FetchedAt: time.Now()}
 
-	body, src, err := NewFetcher(cache, testLogger(), true).Fetch(context.Background(), srv.URL, time.Hour)
+	body, src, err := NewFetcher(cache, testLogger(), outbound.Policy{AllowPrivate: true}).Fetch(context.Background(), srv.URL, time.Hour)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -116,7 +117,7 @@ func TestFetchUpstreamPopulatesCache(t *testing.T) {
 	defer srv.Close()
 
 	cache := newFakeCache()
-	body, src, err := NewFetcher(cache, testLogger(), true).Fetch(context.Background(), srv.URL, time.Hour)
+	body, src, err := NewFetcher(cache, testLogger(), outbound.Policy{AllowPrivate: true}).Fetch(context.Background(), srv.URL, time.Hour)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -139,7 +140,7 @@ func TestFetchStaleOnError(t *testing.T) {
 		URL: srv.URL, Body: []byte("STALE"), FetchedAt: time.Now().Add(-time.Hour),
 	}
 
-	body, src, err := NewFetcher(cache, testLogger(), true).Fetch(context.Background(), srv.URL, time.Minute)
+	body, src, err := NewFetcher(cache, testLogger(), outbound.Policy{AllowPrivate: true}).Fetch(context.Background(), srv.URL, time.Minute)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -154,7 +155,7 @@ func TestFetchNoCacheError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, _, err := NewFetcher(newFakeCache(), testLogger(), true).Fetch(context.Background(), srv.URL, time.Minute); err == nil {
+	if _, _, err := NewFetcher(newFakeCache(), testLogger(), outbound.Policy{AllowPrivate: true}).Fetch(context.Background(), srv.URL, time.Minute); err == nil {
 		t.Fatal("expected error when upstream fails and cache is empty")
 	}
 }
@@ -175,7 +176,7 @@ func TestFetch304ReusesBody(t *testing.T) {
 		URL: srv.URL, Body: []byte("OLD"), ETag: "v1", FetchedAt: time.Now().Add(-time.Hour),
 	}
 
-	body, src, err := NewFetcher(cache, testLogger(), true).Fetch(context.Background(), srv.URL, time.Minute)
+	body, src, err := NewFetcher(cache, testLogger(), outbound.Policy{AllowPrivate: true}).Fetch(context.Background(), srv.URL, time.Minute)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -191,7 +192,7 @@ func TestFetchBlocksPrivateTargets(t *testing.T) {
 	defer srv.Close()
 
 	// With the guard on, the loopback httptest address must be refused.
-	f := NewFetcher(newFakeCache(), testLogger(), false)
+	f := NewFetcher(newFakeCache(), testLogger(), outbound.Policy{})
 	if _, _, err := f.Fetch(context.Background(), srv.URL, 0); err == nil {
 		t.Fatal("expected refusal to connect to a loopback address")
 	}

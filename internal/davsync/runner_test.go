@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Norrodar/TidyDAV/internal/dav"
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
 
@@ -51,7 +52,7 @@ func TestRunnerRecordsErrorOnUnreachable(t *testing.T) {
 		t.Fatalf("CreateSyncJob: %v", err)
 	}
 
-	if err := New(st, logger(), true).Run(ctx); err != nil {
+	if err := New(st, logger(), outbound.Policy{AllowPrivate: true}).Run(ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	job, err := st.SyncJobByID(ctx, "j")
@@ -79,7 +80,7 @@ func TestRunnerInvalidKind(t *testing.T) {
 		t.Fatalf("CreateSyncJob: %v", err)
 	}
 
-	if err := New(st, logger(), true).Run(ctx); err != nil {
+	if err := New(st, logger(), outbound.Policy{AllowPrivate: true}).Run(ctx); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	job, _ := st.SyncJobByID(ctx, "j")

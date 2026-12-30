@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Norrodar/TidyDAV/internal/ics"
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 	"github.com/Norrodar/TidyDAV/internal/proxy"
 	"github.com/Norrodar/TidyDAV/internal/store"
 )
@@ -33,7 +34,7 @@ func newSvc(t *testing.T) *Service {
 	if err := st.Migrate(context.Background()); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	return NewService(proxy.NewFetcher(st, logger, true), logger)
+	return NewService(proxy.NewFetcher(st, logger, outbound.Policy{AllowPrivate: true}), logger)
 }
 
 func upstreamServer(t *testing.T) *httptest.Server {

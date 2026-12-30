@@ -13,15 +13,60 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// Client returns an HTTP client with the given timeout. When allowPrivate is
-// false it refuses non-public destinations (SSRF hardening for multi-user or
+// Policy says which non-public destinations a client may connect to.
+type Policy struct {
+	// AllowPrivate lifts the restriction for every destination.
+	AllowPrivate bool
+	// PrivateHosts lists "host:port" destinations that may resolve to a
+	// non-public address even when AllowPrivate is false, e.g. the operator's own
+	// Nextcloud behind split-horizon DNS. Entries come from ParsePrivateHosts.
+	PrivateHosts []string
+}
+
+// permits reports whether host:port is on the list of trusted private hosts.
+func (p Policy) permits(host, port string) bool {
+	return slices.Contains(p.PrivateHosts, net.JoinHostPort(normalizeHost(host), port))
+}
+
+func normalizeHost(host string) string {
+	return strings.ToLower(strings.TrimSuffix(host, "."))
+}
+
+// ParsePrivateHosts validates "host" and "host:port" entries. Without a port only
+// 443 is meant, so trusting a reverse proxy does not open its admin port too.
+func ParsePrivateHosts(entries []string) ([]string, error) {
+	var hosts []string
+	for _, entry := range entries {
+		host, port := entry, "443"
+		if strings.Contains(entry, ":") {
+			var err error
+			if host, port, err = net.SplitHostPort(entry); err != nil {
+				return nil, fmt.Errorf("%q is not host or host:port", entry)
+			}
+		}
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return nil, fmt.Errorf("%q has an invalid port", entry)
+		}
+		host = normalizeHost(host)
+		if host == "" || strings.ContainsAny(host, "/*@ ") {
+			return nil, fmt.Errorf("%q is not host or host:port", entry)
+		}
+		hosts = append(hosts, net.JoinHostPort(host, port))
+	}
+	return hosts, nil
+}
+
+// Client returns an HTTP client with the given timeout. Unless the policy allows
+// it, the client refuses non-public destinations (SSRF hardening for multi-user or
 // internet-facing instances).
-func Client(timeout time.Duration, allowPrivate bool) *http.Client {
-	if allowPrivate {
+func Client(timeout time.Duration, policy Policy) *http.Client {
+	if policy.AllowPrivate {
 		return &http.Client{Timeout: timeout}
 	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
@@ -39,12 +84,25 @@ func Client(timeout time.Duration, allowPrivate bool) *http.Client {
 				if err != nil {
 					return nil, err
 				}
+				if len(ips) == 0 {
+					return nil, fmt.Errorf("no address found for %s", host)
+				}
+				trusted := policy.permits(host, port)
 				for _, ip := range ips {
-					if IsBlockedIP(ip.IP) {
+					if !trusted && IsBlockedIP(ip.IP) {
 						return nil, fmt.Errorf("refusing to connect to non-public address %s", ip.IP)
 					}
 				}
-				return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+				// Try every checked address: the first may be IPv6 on a host without it.
+				var lastErr error
+				for _, ip := range ips {
+					conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+					if err == nil {
+						return conn, nil
+					}
+					lastErr = err
+				}
+				return nil, lastErr
 			},
 		},
 	}

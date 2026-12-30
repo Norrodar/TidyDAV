@@ -10,6 +10,8 @@ import (
 	"github.com/emersion/go-vcard"
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/carddav"
+
+	"github.com/Norrodar/TidyDAV/internal/outbound"
 )
 
 var _ Collection = (*CardDAVCollection)(nil)
@@ -22,8 +24,8 @@ type CardDAVCollection struct {
 
 // NewCardDAVCollection connects to the CardDAV address book at endpoint,
 // optionally authenticating with HTTP Basic Auth.
-func NewCardDAVCollection(endpoint, username, password string, allowPrivate bool) (*CardDAVCollection, error) {
-	client, err := carddav.NewClient(davHTTPClient(username, password, allowPrivate), endpoint)
+func NewCardDAVCollection(endpoint, username, password string, policy outbound.Policy) (*CardDAVCollection, error) {
+	client, err := carddav.NewClient(davHTTPClient(username, password, policy), endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("dav: carddav client: %w", err)
 	}

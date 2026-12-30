@@ -377,13 +377,13 @@ func (s *Server) handleNotifyTest(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "webhook URL is required")
 			return
 		}
-		n = notify.NewWebhookNotifier(strings.TrimSpace(req.WebhookURL), s.app.Config.AllowPrivateTargets)
+		n = notify.NewWebhookNotifier(strings.TrimSpace(req.WebhookURL), s.app.Config.Outbound())
 	case "ntfy":
 		if req.NtfyServer == "" || req.NtfyTopic == "" {
 			writeError(w, http.StatusBadRequest, "ntfy server and topic are required")
 			return
 		}
-		n = notify.NewNtfyNotifier(req.NtfyServer, req.NtfyTopic, s.app.Config.AllowPrivateTargets)
+		n = notify.NewNtfyNotifier(req.NtfyServer, req.NtfyTopic, s.app.Config.Outbound())
 	case "gotify":
 		token := req.GotifyToken
 		// The token is write-only in the API: reuse the stored one when testing
@@ -400,7 +400,7 @@ func (s *Server) handleNotifyTest(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "gotify server and token are required")
 			return
 		}
-		n = notify.NewGotifyNotifier(req.GotifyServer, token, s.app.Config.AllowPrivateTargets)
+		n = notify.NewGotifyNotifier(req.GotifyServer, token, s.app.Config.Outbound())
 	default:
 		writeError(w, http.StatusBadRequest, "channel must be webhook, ntfy or gotify")
 		return

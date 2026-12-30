@@ -153,3 +153,22 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+func TestLoadPrivateHosts(t *testing.T) {
+	t.Setenv("TIDYDAV_SECRET_KEY", "x")
+	t.Setenv("TIDYDAV_BASE_URL", "https://dav.example.com")
+	t.Setenv("TIDYDAV_ALLOW_PRIVATE_TARGETS", "false")
+	t.Setenv("TIDYDAV_PRIVATE_HOSTS", "cloud.example.com, ntfy.example.com:8443")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := cfg.Outbound(); p.AllowPrivate || len(p.PrivateHosts) != 2 {
+		t.Errorf("unexpected policy %+v", p)
+	}
+
+	t.Setenv("TIDYDAV_PRIVATE_HOSTS", "https://cloud.example.com")
+	if _, err := Load(); err == nil {
+		t.Error("a URL was accepted as a private host")
+	}
+}

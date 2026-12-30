@@ -7,6 +7,8 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 # Writes the static SPA to /src/internal/ui/dist (see web/vite.config.ts).
+ARG RUN_TESTS=0
+RUN if [ "$RUN_TESTS" = 1 ]; then npm run check && npm test; fi
 RUN npm run build
 
 # ── Stage 2: build the Go binary (CGO disabled, static) ──────────────────────
@@ -17,6 +19,8 @@ RUN go mod download
 COPY . .
 # Replace the committed placeholder with the freshly built frontend.
 COPY --from=frontend /src/internal/ui/dist ./internal/ui/dist
+ARG RUN_TESTS=0
+RUN if [ "$RUN_TESTS" = 1 ]; then CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 go test ./...; fi
 ARG VERSION=docker
 RUN CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
