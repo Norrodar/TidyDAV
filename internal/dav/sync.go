@@ -36,7 +36,9 @@ func Sync(ctx context.Context, a, b Collection, state *State, opts Options) (Res
 // destination is restored on the next run even though the source never changed.
 // Verification compares body fingerprints rather than ETags, so a destination
 // that reissues ETags on every listing does not trigger an endless rewrite.
-// Destination items TidyDAV does not know about are left alone.
+// Destination items TidyDAV does not know about are left alone, unless they carry
+// the UID of a source item: that is the same event or contact, so it is taken
+// over instead of being created a second time.
 func syncOneWay(ctx context.Context, src, dst Collection, state *State, opts Options) (Result, error) {
 	var res Result
 	uidFn := opts.UID
@@ -87,6 +89,17 @@ func syncOneWay(ctx context.Context, src, dst Collection, state *State, opts Opt
 		if unverifiedErr == nil {
 			unverifiedErr = err
 		}
+	}
+
+	// Built on first use: only an item without a recorded destination copy needs
+	// it, and it costs one GET per destination object TidyDAV does not manage.
+	var unmanaged map[string]dstCopy
+	findUnmanaged := func(uid string) (dstCopy, bool) {
+		if unmanaged == nil {
+			unmanaged = indexUnmanaged(ctx, dst, dstList, state, uidFn, noteUnverified)
+		}
+		c, ok := unmanaged[uid]
+		return c, ok
 	}
 
 	for _, meta := range srcList {
@@ -162,6 +175,15 @@ func syncOneWay(ctx context.Context, src, dst Collection, state *State, opts Opt
 				continue // seen above: protected from the deletion pass
 			}
 		}
+		if status == dstMissing && cur.DstHref == "" {
+			if found, ok := findUnmanaged(uid); ok {
+				cur.DstHref, dstETag, dstHash = found.href, found.etag, found.hash
+				status = dstDrifted // the source wins
+				if found.hash == srcHash {
+					status = dstOK
+				}
+			}
+		}
 
 		switch {
 		case status == dstMissing:
@@ -217,6 +239,42 @@ func syncOneWay(ctx context.Context, src, dst Collection, state *State, opts Opt
 		return res, fmt.Errorf("%d destination item(s) could not be verified: %w", unverified, unverifiedErr)
 	}
 	return res, nil
+}
+
+// dstCopy is a destination object found by UID rather than through the state.
+type dstCopy struct {
+	href string
+	etag string
+	hash string
+}
+
+// indexUnmanaged reads every destination object the state does not reference and
+// indexes it by UID. An object that cannot be read is reported and skipped, like
+// everywhere else on the destination side.
+func indexUnmanaged(ctx context.Context, dst Collection, list []ItemMeta, state *State, uidFn func([]byte) string, note func(error)) map[string]dstCopy {
+	managed := make(map[string]bool, len(state.Items))
+	for _, st := range state.Items {
+		managed[normHref(st.DstHref)] = true
+	}
+	out := make(map[string]dstCopy)
+	for _, meta := range list {
+		if managed[normHref(meta.Href)] {
+			continue
+		}
+		item, err := dst.Get(ctx, meta.Href)
+		if err != nil {
+			note(fmt.Errorf("inspect destination %s: %w", meta.Href, err))
+			continue
+		}
+		uid := uidFn(item.Data)
+		if uid == "" {
+			continue
+		}
+		if _, dup := out[uid]; !dup {
+			out[uid] = dstCopy{href: meta.Href, etag: meta.ETag, hash: bodyHash(item.Data)}
+		}
+	}
+	return out
 }
 
 // destHref derives a safe destination href from a UID plus a suffix (e.g. .ics).

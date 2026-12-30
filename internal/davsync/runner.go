@@ -161,7 +161,7 @@ func (r *Runner) finish(ctx context.Context, job *store.SyncJob, state *dav.Stat
 			raw = b
 		}
 	}
-	if err := r.store.UpdateSyncJobRun(ctx, job.ID, raw, time.Now().UTC(), status); err != nil {
+	if err := r.store.UpdateSyncJobRun(ctx, job, raw, time.Now().UTC(), status); err != nil {
 		r.log.Warn("persist sync job run", "job", job.ID, "error", err)
 	}
 	r.log.Info("sync job finished", "job", job.ID, "name", job.Name, "status", status)

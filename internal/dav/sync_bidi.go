@@ -7,6 +7,7 @@ import (
 
 type hrefState struct {
 	etag string
+	hash string
 	uid  string
 }
 
@@ -14,19 +15,24 @@ type sideItem struct {
 	href    string
 	etag    string
 	uid     string
+	hash    string // body fingerprint, "" when none was recorded yet
 	changed bool
-	data    []byte // populated when fetched (new or changed)
+	data    []byte // populated when fetched
 }
 
 // resolveSide lists a collection and resolves each item to a UID, fetching the
-// body only for items that are new or whose ETag changed since the last sync.
+// body only for items that are new or whose ETag changed since the last sync. An
+// ETag that moved while the body stayed the same is not a change: some servers
+// omit the ETag when answering a PUT or reissue it later, and trusting it would
+// send the item back and forth between the two sides on every run.
 // New/changed items outside the date window are recorded in filtered (and left
 // out of the result) so they are neither propagated nor deleted.
 func resolveSide(ctx context.Context, coll Collection, list []ItemMeta, known map[string]hrefState, opts Options, filtered map[string]bool) (map[string]sideItem, error) {
 	out := make(map[string]sideItem, len(list))
 	for _, meta := range list {
-		if ks, ok := known[meta.Href]; ok && ks.etag == meta.ETag {
-			out[ks.uid] = sideItem{href: meta.Href, etag: meta.ETag, uid: ks.uid}
+		ks, isKnown := known[normHref(meta.Href)]
+		if isKnown && meta.ETag != "" && ks.etag == meta.ETag {
+			out[ks.uid] = sideItem{href: meta.Href, etag: meta.ETag, uid: ks.uid, hash: ks.hash}
 			continue
 		}
 		item, err := coll.Get(ctx, meta.Href)
@@ -37,11 +43,16 @@ func resolveSide(ctx context.Context, coll Collection, list []ItemMeta, known ma
 		if uid == "" {
 			uid = meta.Href
 		}
+		hash := bodyHash(item.Data)
+		if isKnown && ks.uid == uid && ks.hash != "" && ks.hash == hash {
+			out[uid] = sideItem{href: meta.Href, etag: meta.ETag, uid: uid, hash: hash, data: item.Data}
+			continue
+		}
 		if !opts.inWindow(item.Data) {
 			filtered[uid] = true
 			continue
 		}
-		out[uid] = sideItem{href: meta.Href, etag: meta.ETag, uid: uid, changed: true, data: item.Data}
+		out[uid] = sideItem{href: meta.Href, etag: meta.ETag, uid: uid, hash: hash, changed: true, data: item.Data}
 	}
 	return out, nil
 }
@@ -57,18 +68,41 @@ func dataOf(ctx context.Context, coll Collection, si sideItem) ([]byte, error) {
 	return item.Data, nil
 }
 
-// copyItem copies si from one collection to another at toHref, returning the
-// stored item (its server-canonical Href and new ETag).
-func copyItem(ctx context.Context, from, to Collection, si sideItem, toHref string) (Item, error) {
+// copyItem copies si from one collection to another at toHref and returns the
+// copy as the receiving server holds it.
+func copyItem(ctx context.Context, from, to Collection, si sideItem, toHref string) (sideItem, error) {
 	data, err := dataOf(ctx, from, si)
 	if err != nil {
-		return Item{}, err
+		return sideItem{}, err
 	}
 	stored, err := to.Put(ctx, Item{Href: toHref, Data: data})
 	if err != nil {
-		return Item{}, fmt.Errorf("put %s: %w", toHref, err)
+		return sideItem{}, fmt.Errorf("put %s: %w", toHref, err)
 	}
-	return stored, nil
+	out := sideItem{href: stored.Href, etag: stored.ETag, uid: si.uid, hash: bodyHash(data)}
+	if out.href == "" {
+		out.href = toHref
+	}
+	// Learn the server's own rendering, as putMirror does. Here the other side's
+	// edits count, though: if the ETag moved between our PUT and this read,
+	// someone may have edited the item, so keep what we wrote as the baseline and
+	// let the next run pick the edit up.
+	if back, err := to.Get(ctx, out.href); err == nil && (out.etag == "" || back.ETag == "" || back.ETag == out.etag) {
+		out.hash = bodyHash(back.Data)
+		if back.ETag != "" {
+			out.etag = back.ETag
+		}
+	}
+	return out, nil
+}
+
+// pairState records both sides of an item as in sync.
+func pairState(uid string, a, b sideItem) ItemState {
+	return ItemState{
+		UID:     uid,
+		SrcHref: a.href, SrcETag: a.etag, SrcHash: a.hash,
+		DstHref: b.href, DstETag: b.etag, DstHash: b.hash,
+	}
 }
 
 // winnerIsA decides a both-changed conflict. SourceWins (and the newest-wins
@@ -98,10 +132,10 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 	bKnown := make(map[string]hrefState)
 	for _, st := range state.Items {
 		if st.SrcHref != "" {
-			aKnown[st.SrcHref] = hrefState{st.SrcETag, st.UID}
+			aKnown[normHref(st.SrcHref)] = hrefState{etag: st.SrcETag, hash: st.SrcHash, uid: st.UID}
 		}
 		if st.DstHref != "" {
-			bKnown[st.DstHref] = hrefState{st.DstETag, st.UID}
+			bKnown[normHref(st.DstHref)] = hrefState{etag: st.DstETag, hash: st.DstHash, uid: st.UID}
 		}
 	}
 
@@ -151,21 +185,23 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 		switch {
 		case aOK && bOK:
 			switch {
-			case !ai.changed && !bi.changed:
-				// in sync, nothing to do
+			case !ai.changed && !bi.changed, ai.hash != "" && ai.hash == bi.hash:
+				// In sync, or both sides already hold the same body: nothing to
+				// write, only remember the current ETags.
+				state.Items[uid] = pairState(uid, ai, bi)
 			case ai.changed && !bi.changed:
 				stored, err := copyItem(ctx, a, b, ai, bi.href)
 				if err != nil {
 					return res, err
 				}
-				state.Items[uid] = ItemState{UID: uid, SrcHref: ai.href, SrcETag: ai.etag, DstHref: stored.Href, DstETag: stored.ETag}
+				state.Items[uid] = pairState(uid, ai, stored)
 				res.Updated++
 			case bi.changed && !ai.changed:
 				stored, err := copyItem(ctx, b, a, bi, ai.href)
 				if err != nil {
 					return res, err
 				}
-				state.Items[uid] = ItemState{UID: uid, SrcHref: stored.Href, SrcETag: stored.ETag, DstHref: bi.href, DstETag: bi.etag}
+				state.Items[uid] = pairState(uid, stored, bi)
 				res.Updated++
 			default:
 				aWins, err := winnerIsA(ctx, a, b, ai, bi, opts)
@@ -177,13 +213,13 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 					if err != nil {
 						return res, err
 					}
-					state.Items[uid] = ItemState{UID: uid, SrcHref: ai.href, SrcETag: ai.etag, DstHref: stored.Href, DstETag: stored.ETag}
+					state.Items[uid] = pairState(uid, ai, stored)
 				} else {
 					stored, err := copyItem(ctx, b, a, bi, ai.href)
 					if err != nil {
 						return res, err
 					}
-					state.Items[uid] = ItemState{UID: uid, SrcHref: stored.Href, SrcETag: stored.ETag, DstHref: bi.href, DstETag: bi.etag}
+					state.Items[uid] = pairState(uid, stored, bi)
 				}
 				res.Updated++
 			}
@@ -200,7 +236,7 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 				if err != nil {
 					return res, err
 				}
-				state.Items[uid] = ItemState{UID: uid, SrcHref: ai.href, SrcETag: ai.etag, DstHref: stored.Href, DstETag: stored.ETag}
+				state.Items[uid] = pairState(uid, ai, stored)
 				res.Created++
 			}
 
@@ -216,7 +252,7 @@ func syncBidirectional(ctx context.Context, a, b Collection, state *State, opts 
 				if err != nil {
 					return res, err
 				}
-				state.Items[uid] = ItemState{UID: uid, SrcHref: stored.Href, SrcETag: stored.ETag, DstHref: bi.href, DstETag: bi.etag}
+				state.Items[uid] = pairState(uid, stored, bi)
 				res.Created++
 			}
 

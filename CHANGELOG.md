@@ -180,6 +180,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Re-pointing a sync job no longer deletes data. The sync state survived a change of
+  URL, account, direction or kind, so after switching a one-way job to another source
+  calendar the next run took every old item for "deleted on the source" and removed it
+  from the destination. Such a change now clears the state in the same statement, and a
+  run still in flight for the old target can no longer write it back. Items copied by
+  the previous configuration stay where they are.
+- One-way sync matches existing destination items by UID instead of creating them again.
+  Turning a job round, resetting its state or pointing it at a calendar that already
+  holds the same events used to produce duplicates. A matching copy is taken over in
+  place (the source wins); this reads the unmanaged destination items once per run that
+  brings a new item.
+- Bidirectional sync no longer rewrites items on every run when the servers omit the
+  ETag from their PUT answer or reissue ETags later. It now compares body fingerprints
+  like the one-way mirror. State from earlier versions gets its fingerprints on the next
+  write of an item.
+- The end-to-end pipeline test used fixed dates and started failing once they were older
+  than its 90-day expire rule, which blocked CI and with it the container image.
 - CI publishes container images again. The lint job pinned golangci-lint v1.64.8, a
   release built against an older Go that cannot type-check a `go 1.25` module, so the
   step failed on every commit since it was introduced — and because the image build

@@ -56,10 +56,10 @@ const (
 // ItemState records, per UID, where an item lives and its last-seen ETags on
 // each side, so changes and deletions can be detected between runs.
 //
-// The Hash fields are body fingerprints used by the one-way mirror: ETags alone
+// The Hash fields are body fingerprints of each side: ETags alone
 // cannot tell a real edit from a server that reissues ETags on every listing.
 // They are optional and additive — states written before they existed simply
-// carry empty values (see inspectDst).
+// carry empty values (see inspectDst and resolveSide).
 type ItemState struct {
 	UID     string `json:"uid"`
 	SrcHref string `json:"srcHref"`

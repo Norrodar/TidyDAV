@@ -51,7 +51,7 @@ func TestSyncJobCRUD(t *testing.T) {
 	}
 
 	// Persist run outcome.
-	if err := st.UpdateSyncJobRun(ctx, "job-1", []byte(`{"items":{}}`), time.Now(), "ok: +1 ~0 -0"); err != nil {
+	if err := st.UpdateSyncJobRun(ctx, j, []byte(`{"items":{}}`), time.Now(), "ok: +1 ~0 -0"); err != nil {
 		t.Fatalf("UpdateSyncJobRun: %v", err)
 	}
 	got, _ = st.SyncJobByID(ctx, "job-1")
@@ -70,7 +70,7 @@ func TestSyncJobCRUD(t *testing.T) {
 
 	// Resetting the state is owner-scoped and keeps the configuration: it is the
 	// way out of a run blocked by the vanish guard.
-	if err := st.UpdateSyncJobRun(ctx, "job-1", []byte(`{"items":{"u":{"uid":"u"}}}`), time.Now(), "blocked: dav: refusing to sync"); err != nil {
+	if err := st.UpdateSyncJobRun(ctx, j, []byte(`{"items":{"u":{"uid":"u"}}}`), time.Now(), "blocked: dav: refusing to sync"); err != nil {
 		t.Fatalf("UpdateSyncJobRun: %v", err)
 	}
 	if err := st.ResetSyncJobState(ctx, "job-1", "intruder"); !errors.Is(err, ErrNotFound) {
@@ -99,5 +99,66 @@ func TestSyncJobCRUD(t *testing.T) {
 	}
 	if _, err := st.SyncJobByID(ctx, "job-1"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("job still present after delete")
+	}
+}
+
+// The sync state describes one concrete pair of collections. Kept across a
+// change of target it would make the next run delete the other side's items.
+func TestUpdateSyncJobClearsStateWhenTargetChanges(t *testing.T) {
+	state := []byte(`{"items":{"u":{"uid":"u"}}}`)
+	tests := []struct {
+		name   string
+		change func(*SyncJob)
+		keeps  bool
+	}{
+		{"name", func(j *SyncJob) { j.Name = "Renamed" }, true},
+		{"password", func(j *SyncJob) { j.APassword = "rotated" }, true},
+		{"interval and window", func(j *SyncJob) { j.IntervalSeconds, j.WindowStart = 60, "2026-01-01" }, true},
+		{"conflict", func(j *SyncJob) { j.Conflict = "source-wins" }, true},
+		{"kind", func(j *SyncJob) { j.Kind = "carddav" }, false},
+		{"direction", func(j *SyncJob) { j.Direction = "b-to-a" }, false},
+		{"url a", func(j *SyncJob) { j.AURL = "https://a/other" }, false},
+		{"url b", func(j *SyncJob) { j.BURL = "https://b/other" }, false},
+		{"username a", func(j *SyncJob) { j.AUsername = "other" }, false},
+		{"username b", func(j *SyncJob) { j.BUsername = "other" }, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			st := newTestStore(t)
+			ctx := context.Background()
+			makeUser(t, st, "owner")
+			old := &SyncJob{
+				ID: "j", UserID: "owner", Name: "Cal", Kind: "caldav", Direction: "a-to-b",
+				Conflict: "newest-wins", AURL: "https://a/cal", BURL: "https://b/cal",
+			}
+			if err := st.CreateSyncJob(ctx, old); err != nil {
+				t.Fatalf("CreateSyncJob: %v", err)
+			}
+			if err := st.UpdateSyncJobRun(ctx, old, state, time.Now(), "ok: +1 ~0 -0"); err != nil {
+				t.Fatalf("UpdateSyncJobRun: %v", err)
+			}
+			changed := *old
+			tc.change(&changed)
+			if err := st.UpdateSyncJob(ctx, &changed); err != nil {
+				t.Fatalf("UpdateSyncJob: %v", err)
+			}
+			got, err := st.SyncJobByID(ctx, "j")
+			if err != nil {
+				t.Fatalf("SyncJobByID: %v", err)
+			}
+			if kept := len(got.State) > 0; kept != tc.keeps {
+				t.Fatalf("state kept = %v, want %v", kept, tc.keeps)
+			}
+
+			// A run that was still in flight for the old target must not bring
+			// the old state back.
+			if err := st.UpdateSyncJobRun(ctx, old, state, time.Now(), "ok: +1 ~0 -0"); err != nil {
+				t.Fatalf("late UpdateSyncJobRun: %v", err)
+			}
+			got, _ = st.SyncJobByID(ctx, "j")
+			if kept := len(got.State) > 0; kept != tc.keeps {
+				t.Errorf("state present after late run = %v, want %v", kept, tc.keeps)
+			}
+		})
 	}
 }

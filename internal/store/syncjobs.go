@@ -66,16 +66,25 @@ func (s *Store) CreateSyncJob(ctx context.Context, j *SyncJob) error {
 
 // UpdateSyncJob updates a job's configuration (owner-scoped). State and run
 // metadata are updated separately by UpdateSyncJobRun.
+//
+// Changing what the job points at (kind, direction, an endpoint or the account
+// used there) clears the sync state in the same statement: the state describes
+// the old pair of collections, and applied to a new one it would read every old
+// item as "deleted on the source" and remove it from the other side.
 func (s *Store) UpdateSyncJob(ctx context.Context, j *SyncJob) error {
 	j.UpdatedAt = time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE sync_jobs SET name = ?, kind = ?, direction = ?, conflict = ?,
 		     a_url = ?, a_username = ?, a_password = ?, b_url = ?, b_username = ?, b_password = ?,
-		     interval_seconds = ?, enabled = ?, window_start = ?, window_end = ?, updated_at = ?
+		     interval_seconds = ?, enabled = ?, window_start = ?, window_end = ?, updated_at = ?,
+		     state = CASE WHEN `+sameSyncTarget+` THEN state ELSE '' END,
+		     last_status = CASE WHEN `+sameSyncTarget+` THEN last_status ELSE '' END
 		 WHERE id = ? AND user_id = ?`,
 		j.Name, j.Kind, j.Direction, j.Conflict,
 		j.AURL, j.AUsername, j.APassword, j.BURL, j.BUsername, j.BPassword,
 		j.IntervalSeconds, boolToInt(j.Enabled), j.WindowStart, j.WindowEnd, j.UpdatedAt.Format(time.RFC3339),
+		j.Kind, j.Direction, j.AURL, j.AUsername, j.BURL, j.BUsername,
+		j.Kind, j.Direction, j.AURL, j.AUsername, j.BURL, j.BUsername,
 		j.ID, j.UserID,
 	)
 	if err != nil {
@@ -84,11 +93,19 @@ func (s *Store) UpdateSyncJob(ctx context.Context, j *SyncJob) error {
 	return checkAffected(res)
 }
 
-// UpdateSyncJobRun persists the sync state and last-run outcome of a job.
-func (s *Store) UpdateSyncJobRun(ctx context.Context, id string, state json.RawMessage, lastRun time.Time, status string) error {
+// sameSyncTarget matches a row whose sync target equals the bound values. In an
+// UPDATE it sees the row as it was before the statement.
+const sameSyncTarget = "(kind = ? AND direction = ? AND a_url = ? AND a_username = ? AND b_url = ? AND b_username = ?)"
+
+// UpdateSyncJobRun persists the sync state and last-run outcome of a job. j is
+// the job as it was when the run started: if it was pointed elsewhere in the
+// meantime, the outcome belongs to the old target and is dropped, so the next
+// run starts from the cleared state.
+func (s *Store) UpdateSyncJobRun(ctx context.Context, j *SyncJob, state json.RawMessage, lastRun time.Time, status string) error {
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE sync_jobs SET state = ?, last_run_at = ?, last_status = ?, updated_at = ? WHERE id = ?`,
-		notifOrEmpty(state), formatTime(lastRun), status, time.Now().UTC().Format(time.RFC3339), id,
+		`UPDATE sync_jobs SET state = ?, last_run_at = ?, last_status = ?, updated_at = ? WHERE id = ? AND `+sameSyncTarget,
+		notifOrEmpty(state), formatTime(lastRun), status, time.Now().UTC().Format(time.RFC3339), j.ID,
+		j.Kind, j.Direction, j.AURL, j.AUsername, j.BURL, j.BUsername,
 	)
 	if err != nil {
 		return fmt.Errorf("update sync job run: %w", err)

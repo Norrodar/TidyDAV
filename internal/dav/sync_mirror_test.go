@@ -458,7 +458,7 @@ func TestItemStateJSONStaysCompatible(t *testing.T) {
 		t.Fatalf("legacy state decoded as %+v", st)
 	}
 
-	// Without fingerprints (bidirectional jobs) the encoding is unchanged.
+	// Without fingerprints the encoding is unchanged.
 	raw, err := json.Marshal(st)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
